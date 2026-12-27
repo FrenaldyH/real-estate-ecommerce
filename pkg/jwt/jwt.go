@@ -21,17 +21,18 @@ var (
 	ErrExpiredToken = errors.New("token expired")
 )
 
-func getSecretKey() []byte {
-	secretKey := os.Getenv("JWT_KEY")
-	if secretKey == "" {
-		logger.Log.Warn("Secret key not found")
-		os.Exit(1)
+// secretKey returns an error instead of falling back to an empty, guessable key.
+// main checks JWT_KEY at startup, so this only fails when that check is skipped.
+func secretKey() ([]byte, error) {
+	key := os.Getenv("JWT_KEY")
+	if key == "" {
+		return nil, errors.New("JWT_KEY is not set")
 	}
-	return []byte(secretKey)
+	return []byte(key), nil
 }
 
 func GenerateToken(username string, role string) (string, error) {
-	// [NOTES] time.Minutes ntar  ganti time.Hours
+	// JWT_EXP is in minutes.
 	duration, _ := strconv.Atoi(os.Getenv("JWT_EXP"))
 	if duration == 0 {
 		logger.Log.Warn("JWT expired duration not found")
@@ -49,8 +50,11 @@ func GenerateToken(username string, role string) (string, error) {
 		},
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(getSecretKey())
+	key, err := secretKey()
+	if err != nil {
+		return "", err
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(key)
 }
 
 func ValidateToken(tokenString string) (*Claims, error) {
@@ -58,7 +62,7 @@ func ValidateToken(tokenString string) (*Claims, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, ErrInvalidToken
 		}
-		return getSecretKey(), nil
+		return secretKey()
 	})
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {

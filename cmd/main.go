@@ -20,6 +20,10 @@ func main() {
 		logger.Log.Debug("Environment variables loaded")
 	}
 
+	if os.Getenv("JWT_KEY") == "" {
+		log.Fatal("JWT_KEY is not set")
+	}
+
 	config.InitDB()
 	logger.Log.Info("Database Initialized")
 

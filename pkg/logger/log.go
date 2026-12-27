@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-var Log *slog.Logger
+// Log works before Init too; Init adds JSON output and the daily log file.
+var Log = slog.Default()
 
 func Init() {
 	err := os.MkdirAll("logs", 0o755)
