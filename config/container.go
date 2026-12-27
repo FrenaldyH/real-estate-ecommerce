@@ -7,5 +7,5 @@ func InitDB() {
 	if os.Getenv("APP_ENV") == "development" {
 		dropDB()
 	}
-	migrateDB()
+	MigrateDB()
 }

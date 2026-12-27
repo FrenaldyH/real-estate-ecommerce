@@ -7,7 +7,8 @@ import (
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/logger"
 )
 
-func migrateDB() {
+// MigrateDB creates or updates every table on the current connection.
+func MigrateDB() {
 	// Enable pgvector extension; required before creating knowledge_chunks table
 	if err := DB.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
 		logger.Log.Error("Failed to create vector extension — install pgvector first: sudo apt-get install postgresql-16-pgvector", "error", err.Error())

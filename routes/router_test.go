@@ -1,0 +1,391 @@
+package routes_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/config"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/repository"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/service"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/gemini"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/routes"
+	"github.com/gin-gonic/gin"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+const password = "rahasia-123"
+
+// fakeLLM replaces Gemini. Set err to simulate an outage or an empty quota.
+type fakeLLM struct {
+	err     error
+	history []gemini.ChatMessage
+}
+
+func (f *fakeLLM) Embed(context.Context, string) ([]float32, error) {
+	v := make([]float32, 3072)
+	v[0] = 1
+	return v, f.err
+}
+
+func (f *fakeLLM) Generate(_ context.Context, _ string, h []gemini.ChatMessage, _ string) (string, error) {
+	f.history = h
+	return "jawaban", f.err
+}
+
+// app is one API instance backed by an empty test database.
+type app struct {
+	t   *testing.T
+	db  *gorm.DB
+	llm *fakeLLM
+	ai  service.AIService
+	r   *gin.Engine
+}
+
+// newApp connects to TEST_DATABASE_URL, empties every table, and builds the router.
+func newApp(t *testing.T) *app {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	// The tests truncate tables, so refuse any database that is not clearly for tests.
+	if !strings.Contains(dsn, "_test") {
+		t.Fatal("TEST_DATABASE_URL must point to a database whose name contains _test")
+	}
+	t.Setenv("JWT_KEY", "test-key")
+	t.Setenv("JWT_EXP", "60")
+	gin.SetMode(gin.TestMode)
+
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if conn, err := db.DB(); err == nil {
+			conn.Close()
+		}
+	})
+	config.DB = db
+	config.MigrateDB()
+	if err := db.Exec(`TRUNCATE users, agents, agencies, property_types, facility_types, properties,
+		property_images, property_facilities, reviews, wishlists, knowledge_chunks RESTART IDENTITY CASCADE`).Error; err != nil {
+		t.Fatal(err)
+	}
+	db.Create(&model.PropertyType{Name: "Rumah"})
+	db.Create(&model.FacilityType{Name: "Garasi"})
+
+	llm := &fakeLLM{}
+	ai := service.NewAIService(llm, repository.NewKnowledgeRepository(db), repository.NewPropertyRepository(db))
+	return &app{t: t, db: db, llm: llm, ai: ai, r: routes.SetupRouter(db, ai)}
+}
+
+// call sends a JSON request and fails the test when the status differs from want.
+func (a *app) call(method, path, token string, body any, want int) string {
+	a.t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			a.t.Fatal(err)
+		}
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	w := httptest.NewRecorder()
+	a.r.ServeHTTP(w, req)
+	if w.Code != want {
+		a.t.Fatalf("%s %s: got %d, want %d: %s", method, path, w.Code, want, w.Body)
+	}
+	return w.Body.String()
+}
+
+// data decodes the "data" object of a response.
+func (a *app) data(body string) map[string]any {
+	a.t.Helper()
+	var res struct{ Data map[string]any }
+	if err := json.Unmarshal([]byte(body), &res); err != nil {
+		a.t.Fatalf("not one valid JSON object: %v: %s", err, body)
+	}
+	return res.Data
+}
+
+// profile returns valid user data; n keeps NIK and email unique.
+func profile(username string, n int) map[string]any {
+	return map[string]any{
+		"username": username, "full_name": "Nama " + username, "password": password,
+		"nik": fmt.Sprintf("357800000000%04d", n), "email": fmt.Sprintf("u%d@example.com", n), "phone_number": "081234567890",
+	}
+}
+
+func (a *app) login(username, pass string) string {
+	a.t.Helper()
+	body := a.call("POST", "/api/login", "", map[string]any{"username": username, "password": pass}, http.StatusOK)
+	return a.data(body)["token"].(string)
+}
+
+// user registers an account and returns its token.
+func (a *app) user(username string, n int) string {
+	a.t.Helper()
+	a.call("POST", "/api/user", "", profile(username, n), http.StatusCreated)
+	return a.login(username, password)
+}
+
+// agent registers an account, makes it an agent, and returns a token with the agent role.
+func (a *app) agent(username string, n int) string {
+	a.t.Helper()
+	a.call("POST", "/api/agent", a.user(username, n), map[string]any{}, http.StatusCreated)
+	return a.login(username, password)
+}
+
+// property creates a listing and returns its API path.
+func (a *app) property(token string) string {
+	a.t.Helper()
+	body := a.call("POST", "/api/property", token, map[string]any{
+		"property_type_id": 1, "title": "Rumah dua lantai", "description": "Rumah nyaman dekat kampus.",
+		"price": 500000000, "address": "Jalan Contoh Nomor 1", "city": "Surabaya", "province": "Jawa Timur",
+		"listing_type": "dijual", "payment_method": "all", "land_size": 100, "building_size": 80, "floors": 2,
+		"certificate": "SHM", "furnishing": "unfurnished", "year_built": 2020,
+	}, http.StatusCreated)
+	return fmt.Sprintf("/api/property/%v", a.data(body)["id"])
+}
+
+func TestPasswordStaysHashedAfterProfileUpdate(t *testing.T) {
+	for _, role := range []string{"user", "agent"} {
+		t.Run(role, func(t *testing.T) {
+			a := newApp(t)
+			token := map[string]func(string, int) string{"user": a.user, "agent": a.agent}[role]("budi", 1)
+			p := profile("budi", 1)
+			p["password"] = "sandi-baru-123"
+			a.call("PUT", "/api/"+role+"/budi", token, p, http.StatusOK)
+
+			var u model.User
+			a.db.First(&u)
+			if !strings.HasPrefix(u.Password, "$2") {
+				t.Fatalf("password is not a bcrypt hash: %q", u.Password)
+			}
+			a.login("budi", "sandi-baru-123")
+		})
+	}
+}
+
+// bcrypt refuses more than 72 bytes; the old agent update then stored an empty password.
+func TestTooLongPasswordIsRejected(t *testing.T) {
+	a := newApp(t)
+	token := a.agent("budi", 1)
+	p := profile("budi", 1)
+	p["password"] = strings.Repeat("a", 80)
+	a.call("PUT", "/api/agent/budi", token, p, http.StatusUnprocessableEntity)
+	p["password"] = strings.Repeat("é", 40) // 40 characters but 80 bytes
+	a.call("PUT", "/api/agent/budi", token, p, http.StatusBadRequest)
+	a.login("budi", password)
+}
+
+func TestPrivateDataIsNotPublic(t *testing.T) {
+	a := newApp(t)
+	agent, reviewer := a.agent("andi", 1), a.user("budi", 2)
+	prop := a.property(agent)
+	a.call("POST", prop+"/review", reviewer, map[string]any{"rating": 5}, http.StatusCreated)
+
+	for _, path := range []string{"/api/user", "/api/user/budi", "/api/user/andi", "/api/agent", "/api/agent/top", "/api/agent/andi", prop, prop + "/review"} {
+		for name, token := range map[string]string{"anonymous": "", "other user": a.user("tamu"+fmt.Sprint(len(path)), 100+len(path))} {
+			body := a.call("GET", path, token, nil, http.StatusOK)
+			if strings.Contains(body, "357800000000") || strings.Contains(body, "@example.com") {
+				t.Errorf("%s leaks private data to %s: %s", path, name, body)
+			}
+		}
+		a.db.Exec("DELETE FROM users WHERE username LIKE 'tamu%'")
+	}
+	if d := a.data(a.call("GET", "/api/user/budi", reviewer, nil, http.StatusOK)); d["email"] != "u2@example.com" {
+		t.Errorf("owner must still see the full profile, got %v", d)
+	}
+}
+
+func TestAgentProfileIncludesContact(t *testing.T) {
+	a := newApp(t)
+	a.agent("andi", 1)
+	u := a.data(a.call("GET", "/api/agent/andi", "", nil, http.StatusOK))["user"].(map[string]any)
+	if u["full_name"] != "Nama andi" || u["phone_number"] != "081234567890" {
+		t.Errorf("agent contact is missing: %v", u)
+	}
+}
+
+func TestPropertyUpdateOnlyTouchesAllowedFields(t *testing.T) {
+	a := newApp(t)
+	andi, dewi := a.agent("andi", 1), a.agent("dewi", 2)
+	prop := a.property(andi)
+
+	// Unknown and protected fields are ignored, real ones are saved, false and 0 included.
+	d := a.data(a.call("PUT", prop, andi, map[string]any{
+		"agent_id": 2, "id": 99, "is_featured": true, "price": 450000000, "status": "sold", "is_negotiable": true, "land_size": 120, "imb_pbb": true,
+	}, http.StatusOK))
+	if d["agent_id"] != 1.0 || d["is_featured"] != false {
+		t.Errorf("protected fields changed: %v", d)
+	}
+	if d["price"] != 450000000.0 || d["status"] != "sold" || d["is_negotiable"] != true || d["land_size"] != 120.0 || d["imb_pbb"] != true {
+		t.Errorf("allowed fields were not saved: %v", d)
+	}
+	if d = a.data(a.call("PUT", prop, andi, map[string]any{"is_negotiable": false}, http.StatusOK)); d["is_negotiable"] != false || d["price"] != 450000000.0 {
+		t.Errorf("partial update is wrong: %v", d)
+	}
+
+	a.call("PUT", prop, andi, map[string]any{"price": -5}, http.StatusBadRequest)
+	a.call("PUT", prop, andi, map[string]any{"status": "gratis"}, http.StatusBadRequest)
+	a.call("PUT", prop, dewi, map[string]any{"price": 1}, http.StatusForbidden)
+	a.call("DELETE", prop, dewi, nil, http.StatusForbidden)
+	a.call("PUT", prop, a.user("budi", 3), map[string]any{"price": 1}, http.StatusForbidden)
+	a.call("PUT", prop, "", map[string]any{"price": 1}, http.StatusUnauthorized)
+}
+
+func TestDeletePropertyImage(t *testing.T) {
+	a := newApp(t)
+	andi, dewi := a.agent("andi", 1), a.agent("dewi", 2)
+	prop, other := a.property(andi), a.property(dewi)
+	add := func(path, token string) string {
+		d := a.data(a.call("POST", path+"/image", token, map[string]any{"image_url": "https://example.com/a.jpg"}, http.StatusCreated))
+		return fmt.Sprintf("/image/%v", d["id"])
+	}
+	add(prop, andi)
+	img, theirs := add(prop, andi), add(other, dewi)
+	a.call("DELETE", prop+theirs, andi, nil, http.StatusInternalServerError)
+	a.call("DELETE", prop+img, andi, nil, http.StatusOK)
+	var left int64
+	a.db.Model(&model.PropertyImage{}).Count(&left)
+	if left != 2 {
+		t.Errorf("want 2 images left, got %d", left)
+	}
+}
+
+func TestReviewUpdate(t *testing.T) {
+	a := newApp(t)
+	prop, budi := a.property(a.agent("andi", 1)), a.user("budi", 2)
+	a.call("POST", prop+"/review", budi, map[string]any{"rating": 2}, http.StatusCreated)
+	a.call("POST", prop+"/review", budi, map[string]any{"rating": 2}, http.StatusUnprocessableEntity)
+	if d := a.data(a.call("PUT", "/api/review/1", budi, map[string]any{"rating": 5}, http.StatusOK)); d["rating"] != 5.0 {
+		t.Errorf("rating was not saved: %v", d)
+	}
+}
+
+func TestWishlistCanBeAddedAgain(t *testing.T) {
+	a := newApp(t)
+	a.property(a.agent("andi", 1))
+	budi := a.user("budi", 2)
+	item := map[string]any{"property_id": 1, "user_id": 2}
+	a.call("POST", "/api/wishlist", budi, item, http.StatusCreated)
+	a.call("POST", "/api/wishlist", budi, item, http.StatusUnprocessableEntity)
+	a.call("DELETE", "/api/wishlist/1", budi, nil, http.StatusOK)
+	a.call("POST", "/api/wishlist", budi, item, http.StatusCreated)
+}
+
+func TestCatalogRepositoriesUpdateTheirOwnTable(t *testing.T) {
+	a := newApp(t)
+	a.db.Create(&model.Agency{AgencyName: "Lama", Address: "x", PhoneNumber: "1", Email: "a@example.com", NIB: "1"})
+	name := map[string]any{"name": "Baru"}
+	if err := repository.NewFacilityTypeRepository(a.db).Update(1, name); err != nil {
+		t.Error("facility type:", err)
+	}
+	if err := repository.NewPropertyTypeRepository(a.db).Update(1, name); err != nil {
+		t.Error("property type:", err)
+	}
+	if err := repository.NewAgencyRepository(a.db).Update(1, map[string]any{"agency_name": "Baru"}); err != nil {
+		t.Error("agency:", err)
+	}
+}
+
+func TestDeletedRowsDoNotBlockNewOnes(t *testing.T) {
+	a := newApp(t)
+	andi := a.agent("andi", 1)
+	prop := a.property(andi)
+	facility := map[string]any{"facility_type_id": 1, "amount": 1}
+	a.call("POST", prop+"/facility", andi, facility, http.StatusCreated)
+	a.call("DELETE", prop+"/facility/1", andi, nil, http.StatusOK)
+	a.call("POST", prop+"/facility", andi, facility, http.StatusCreated)
+
+	// Leaving the agent role gives the user role back, and joining again works.
+	a.call("DELETE", "/api/agent", andi, nil, http.StatusOK)
+	var u model.User
+	a.db.First(&u)
+	if u.Role != model.RoleUser {
+		t.Errorf("role is still %q", u.Role)
+	}
+	a.call("POST", "/api/agent", andi, map[string]any{}, http.StatusCreated)
+
+	// The same person can register again, but an old username stays reserved: tokens
+	// identify users by username, so a new owner would inherit the old tokens.
+	a.call("DELETE", "/api/user", andi, nil, http.StatusOK)
+	a.call("POST", "/api/user", "", profile("andi", 1), http.StatusInternalServerError)
+	a.call("POST", "/api/user", "", profile("andi_baru", 1), http.StatusCreated)
+}
+
+func TestUnknownUserReturnsOneResponse(t *testing.T) {
+	a := newApp(t)
+	a.data(a.call("GET", "/api/user/tidak_ada", "", nil, http.StatusNotFound))
+}
+
+func TestIndexSurvivesLLMFailure(t *testing.T) {
+	a := newApp(t)
+	a.property(a.agent("andi", 1))
+	count := func() (n int64) {
+		a.db.Model(&model.KnowledgeChunk{}).Count(&n)
+		return n
+	}
+	index := func() {
+		a.ai.IndexBusinessContext(t.Context())
+		a.ai.IndexFAQ(t.Context())
+		a.ai.IndexProperties(t.Context())
+	}
+	index()
+	before := count()
+	a.llm.err = errors.New("quota exceeded")
+	index()
+	if before == 0 || count() != before {
+		t.Errorf("knowledge went from %d to %d chunks", before, count())
+	}
+	a.llm.err = nil
+	index()
+	if count() != before {
+		t.Errorf("re-index duplicated chunks: %d to %d", before, count())
+	}
+}
+
+func TestReindexIsOwnerOnly(t *testing.T) {
+	a := newApp(t)
+	budi := a.user("budi", 1)
+	a.call("POST", "/api/ai/reindex", "", nil, http.StatusUnauthorized)
+	a.call("POST", "/api/ai/reindex", budi, nil, http.StatusForbidden)
+	a.db.Exec("UPDATE users SET role = 'owner'")
+	a.call("POST", "/api/ai/reindex", a.login("budi", password), nil, http.StatusOK)
+}
+
+func TestChatLimits(t *testing.T) {
+	a := newApp(t)
+	chat := func(msg string, turns, want int) {
+		t.Helper()
+		var h []map[string]string
+		for range turns {
+			h = append(h, map[string]string{"role": "user", "content": "halo"})
+		}
+		a.call("POST", "/api/ai/chat", "", map[string]any{"message": msg, "history": h}, want)
+	}
+	chat("halo", 50, http.StatusOK)
+	if len(a.llm.history) != 20 {
+		t.Errorf("want the last 20 history messages, got %d", len(a.llm.history))
+	}
+	chat(strings.Repeat("a", 2001), 0, http.StatusBadRequest)
+	for range 18 {
+		chat("halo", 0, http.StatusOK)
+	}
+	chat("halo", 0, http.StatusTooManyRequests)
+}
