@@ -20,9 +20,11 @@ import (
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/repository"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/service"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/gemini"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/hash"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/jwt"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/routes"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -88,6 +90,7 @@ func newApp(t *testing.T) *app {
 	t.Setenv("JWT_KEY", "test-key")
 	t.Setenv("JWT_EXP", "60")
 	gin.SetMode(gin.TestMode)
+	hash.Cost = bcrypt.MinCost
 
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Discard})
 	if err != nil {

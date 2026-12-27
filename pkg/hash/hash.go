@@ -7,8 +7,11 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// Cost is the bcrypt work factor. Only tests lower it, because the default is slow on purpose.
+var Cost = bcrypt.DefaultCost
+
 func HashPassword(password string) (string, error) {
-	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), Cost)
 	if err != nil {
 		logger.Log.Warn(fmt.Sprintf("Failed to hash Password: %v", err))
 		return "", err
