@@ -56,5 +56,10 @@ func connectDB() {
 		logger.Log.Error("Failed to connect to database", "error", err.Error())
 		os.Exit(1)
 	}
+	// A small, fixed pool keeps memory use predictable on a small server.
+	if pool, err := DB.DB(); err == nil {
+		pool.SetMaxOpenConns(10)
+		pool.SetMaxIdleConns(5)
+	}
 	logger.Log.Info(fmt.Sprintf("Database successfully connected at %s:%s", os.Getenv("DB_HOST"), os.Getenv("DB_PORT")))
 }

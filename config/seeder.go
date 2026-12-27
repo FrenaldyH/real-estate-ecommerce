@@ -149,7 +149,7 @@ type sampleListing struct {
 // so update internal/chateval/questions.json when a fact here changes.
 func sampleListings() []sampleListing {
 	return []sampleListing{
-		{0, "Rumah", []string{"1600585154340-be6161a56a0c", "1600566753190-17f0baa2a6c3", "1540518614846-7eded433c457"},
+		{0, "Rumah", []string{"1600585154340-be6161a56a0c", "1540518614846-7eded433c457"},
 			map[string]int{"Kamar Tidur": 4, "Kamar Mandi": 3, "Garasi": 2, "Taman": 1},
 			model.Property{
 				Title:       "Rumah Modern Dua Lantai BSD City",
@@ -159,7 +159,7 @@ func sampleListings() []sampleListing {
 				HasCarAccess: true, ElectricalPower: 2200, LandSize: 150, BuildingSize: 200, Floors: 2,
 				Certificate: "SHM", Furnishing: "Unfurnished", YearBuilt: 2020, IsFeatured: true, ImbPbb: true,
 			}},
-		{0, "Apartemen", []string{"1522708323590-d24dbb6b0267", "1556909114-f6e7ad7d3136"},
+		{0, "Apartemen", []string{"1522708323590-d24dbb6b0267"},
 			map[string]int{"Kamar Tidur": 1, "Kamar Mandi": 1},
 			model.Property{
 				Title:       "Apartemen Studio Sudirman",
@@ -169,7 +169,7 @@ func sampleListings() []sampleListing {
 				HasCarAccess: true, ElectricalPower: 1300, BuildingSize: 35, Floors: 1,
 				Certificate: "HGB", Furnishing: "Furnished", YearBuilt: 2019, IsFeatured: true, ImbPbb: true,
 			}},
-		{1, "Ruko", []string{"1486325212027-8081e485255e", "1441986300917-64674bd600d8"},
+		{1, "Ruko", []string{"1441986300917-64674bd600d8"},
 			map[string]int{"Kamar Mandi": 3, "Garasi": 1},
 			model.Property{
 				Title:       "Ruko Tiga Lantai Gubeng",
@@ -187,7 +187,7 @@ func sampleListings() []sampleListing {
 				ListingType: model.ListingTypeSell, PaymentMethod: model.PaymentCashBertahap, IsNegotiable: true,
 				HasCarAccess: true, LandSize: 300, Certificate: "SHM", Furnishing: "Unfurnished",
 			}},
-		{0, "Villa", []string{"1537953773345-d172ccf13cf1", "1582268611958-ebfd161ef9cf"},
+		{0, "Villa", []string{"1555400038-63f5ba517a47", "1540518614846-7eded433c457"},
 			map[string]int{"Kamar Tidur": 3, "Kamar Mandi": 3, "Kolam Renang": 1, "Taman": 1},
 			model.Property{
 				Title:       "Villa Pemandangan Sawah Ubud",
@@ -197,7 +197,7 @@ func sampleListings() []sampleListing {
 				ElectricalPower: 4400, LandSize: 500, BuildingSize: 300, Floors: 2,
 				Certificate: "SHM", Furnishing: "Furnished", YearBuilt: 2018, IsFeatured: true, ImbPbb: true,
 			}},
-		{1, "Rumah", []string{"1582268611958-ebfd161ef9cf", "1556909114-f6e7ad7d3136"},
+		{1, "Rumah", []string{"1600566753190-17f0baa2a6c3"},
 			map[string]int{"Kamar Tidur": 3, "Kamar Mandi": 2, "Garasi": 1},
 			model.Property{
 				Title:       "Rumah Minimalis Sukolilo Dekat Kampus",
@@ -207,7 +207,7 @@ func sampleListings() []sampleListing {
 				HasCarAccess: true, ElectricalPower: 2200, LandSize: 105, BuildingSize: 90, Floors: 1,
 				Certificate: "SHM", Furnishing: "Semi Furnished", YearBuilt: 2016, ImbPbb: true,
 			}},
-		{1, "Rumah", []string{"1600566753190-17f0baa2a6c3"},
+		{1, "Rumah", []string{"1540518614846-7eded433c457"},
 			map[string]int{"Kamar Tidur": 2, "Kamar Mandi": 1},
 			model.Property{
 				Title:       "Rumah Kontrakan Dinoyo Malang",
@@ -217,7 +217,7 @@ func sampleListings() []sampleListing {
 				ElectricalPower: 900, LandSize: 72, BuildingSize: 54, Floors: 1,
 				Certificate: "SHM", Furnishing: "Semi Furnished", YearBuilt: 2008, ImbPbb: true,
 			}},
-		{0, "Apartemen", []string{"1554995207-c18c203602cb", "1540518614846-7eded433c457"},
+		{0, "Apartemen", []string{"1554995207-c18c203602cb"},
 			map[string]int{"Kamar Tidur": 2, "Kamar Mandi": 1, "Kolam Renang": 1},
 			model.Property{
 				Title:       "Apartemen Dua Kamar Dago",
@@ -237,7 +237,7 @@ func sampleListings() []sampleListing {
 				HasCarAccess: true, ElectricalPower: 3500, LandSize: 75, BuildingSize: 140, Floors: 2,
 				Certificate: "HGB", Furnishing: "Furnished", YearBuilt: 2014, ImbPbb: true,
 			}},
-		{0, "Tanah", []string{"1464822759023-fed622ff2c3b", "1500076656116-558758c991c1"}, nil,
+		{0, "Tanah", []string{"1500076656116-558758c991c1"}, nil,
 			model.Property{
 				Title:       "Tanah Kebun Lembang",
 				Description: "Lahan kebun dengan udara sejuk dan sumber air sendiri. Cocok untuk rumah peristirahatan atau kebun sayur.",
@@ -245,7 +245,7 @@ func sampleListings() []sampleListing {
 				ListingType: model.ListingTypeSell, PaymentMethod: model.PaymentCash, IsNegotiable: true,
 				HasCarAccess: true, LandSize: 1000, Certificate: "SHM", Furnishing: "Unfurnished",
 			}},
-		{0, "Villa", []string{"1555400038-63f5ba517a47"},
+		{0, "Villa", []string{"1582268611958-ebfd161ef9cf"},
 			map[string]int{"Kamar Tidur": 4, "Kamar Mandi": 4, "Kolam Renang": 1, "Garasi": 1, "Taman": 1},
 			model.Property{
 				Title:       "Villa Canggu Dekat Pantai",
