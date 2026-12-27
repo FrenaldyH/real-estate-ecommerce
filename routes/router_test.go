@@ -411,6 +411,22 @@ func TestPropertySearch(t *testing.T) {
 	}
 }
 
+// Land has no building, floors or year, so zero must be accepted there.
+func TestLandCanBeListed(t *testing.T) {
+	a := newApp(t)
+	land := map[string]any{
+		"property_type_id": 1, "title": "Tanah kavling contoh", "description": "Tanah kosong siap bangun.",
+		"price": 900000000, "address": "Jalan Contoh Nomor 2", "city": "Surabaya", "province": "Jawa Timur",
+		"listing_type": "dijual", "payment_method": "cash", "land_size": 300, "building_size": 0, "floors": 0,
+		"certificate": "SHM", "furnishing": "Unfurnished", "year_built": 0,
+	}
+	andi := a.agent("andi", 1)
+	d := a.data(a.call("POST", "/api/property", andi, land, http.StatusCreated))
+	a.call("PUT", fmt.Sprintf("/api/property/%v", d["id"]), andi, map[string]any{"year_built": 0}, http.StatusOK)
+	land["rent_period"] = "setiap purnama"
+	a.call("POST", "/api/property", andi, land, http.StatusBadRequest)
+}
+
 func TestPropertyDetailShowsAgentContact(t *testing.T) {
 	a := newApp(t)
 	d := a.data(a.call("GET", a.property(a.agent("andi", 1)), "", nil, http.StatusOK))

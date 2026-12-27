@@ -19,7 +19,6 @@ type PropertyFilter struct {
 
 type CreatePropertyRequest struct {
 	PropertyTypeID uint    `json:"property_type_id" binding:"required"`
-	AgentID        uint    `json:"agent_id" binding:"omitempty"`
 	Title          string  `json:"title"            binding:"required,min=10,max=255"`
 	Description    string  `json:"description"      binding:"required,min=20"`
 	Price          float64 `json:"price"           binding:"required,gt=0"`
@@ -35,14 +34,14 @@ type CreatePropertyRequest struct {
 	HasCarAccess    bool    `json:"has_car_access"   binding:"omitempty"`
 	ElectricalPower int     `json:"electrical_power" binding:"omitempty,gte=0"`
 
-	LandSize     int     `json:"land_size"        binding:"required,gte=0"`
-	BuildingSize int     `json:"building_size"    binding:"required,gte=0"`
-	Floors       int     `json:"floors"           binding:"required,gte=0"`
+	// Zero is a real value here: land has no building, and an apartment has no land.
+	LandSize     int     `json:"land_size"        binding:"gte=0"`
+	BuildingSize int     `json:"building_size"    binding:"gte=0"`
+	Floors       int     `json:"floors"           binding:"gte=0"`
 	Certificate  string  `json:"certificate"      binding:"required,max=3"`
 	Furnishing   string  `json:"furnishing"       binding:"required,max=30"`
-	YearBuilt    int     `json:"year_built"       binding:"required,gt=1900"`
-	IsFeatured   bool    `json:"is_featured"      binding:"omitempty"`
-	RentPeriod   *string `json:"rent_period"`
+	YearBuilt    int     `json:"year_built"       binding:"omitempty,gt=1900"`
+	RentPeriod   *string `json:"rent_period"      binding:"omitempty,oneof=- Monthly Yearly"`
 
 	ImbPbb bool `json:"imb_pbb" binding:"omitempty"`
 }
@@ -72,8 +71,8 @@ type UpdatePropertyRequest struct {
 	Floors       *int    `json:"floors"        binding:"omitempty,gte=0"`
 	Certificate  *string `json:"certificate"   binding:"omitempty,min=1,max=3"`
 	Furnishing   *string `json:"furnishing"    binding:"omitempty,min=1,max=30"`
-	YearBuilt    *int    `json:"year_built"    binding:"omitempty,gt=1900"`
-	RentPeriod   *string `json:"rent_period"   binding:"omitempty,max=10"`
+	YearBuilt    *int    `json:"year_built"    binding:"omitempty,eq=0|gt=1900"`
+	RentPeriod   *string `json:"rent_period"   binding:"omitempty,oneof=- Monthly Yearly"`
 
 	ImbPbb *bool `json:"imb_pbb"`
 }
