@@ -61,8 +61,8 @@ func (r *agentRepository) FindByID(id uint) (*model.Agent, error) {
 
 func (r *agentRepository) FindByUserID(userID uint) (*model.Agent, error) {
 	var agent model.Agent
-	err := r.db.
-		Where("user_id = ?", userID).
+	err := r.baseQuery().
+		Where("agents.user_id = ?", userID).
 		First(&agent).Error
 	if err != nil {
 		logger.Log.Info("User ID not found")
@@ -156,7 +156,7 @@ func (r *agentRepository) FindAgentIDByUsername(username string) (uint, error) {
 
 	err := r.db.
 		Joins("JOIN users ON users.id = agents.user_id").
-		Where("users.username = ?", username).
+		Where("users.username = ? AND users.deleted_at IS NULL", username).
 		First(&agent).Error
 	if err != nil {
 		logger.Log.Error(fmt.Sprintf("Agent not found for username %s: %v", username, err))

@@ -84,7 +84,7 @@ func (h *agentHandler) GetTopAgents(c *gin.Context) {
 
 	res, err := h.service.TopAgent(req)
 	if err != nil {
-		logger.Log.Info("komtol")
+		logger.Log.Info("failed to fetch top agents")
 		response.InternalError(c, err.Error())
 		return
 	}

@@ -81,8 +81,9 @@ func (r *wishlistRepository) FindByUserIDAndPropertyID(userID, propertyID uint) 
 	return &w, err
 }
 
+// Update also reaches soft-deleted rows, because re-adding a wishlist item restores its old row.
 func (r *wishlistRepository) Update(id uint, data map[string]any) error {
-	return r.db.Model(&model.User{}).
+	return r.db.Unscoped().Model(&model.Wishlist{}).
 		Where("id = ?", id).
 		Updates(data).Error
 }

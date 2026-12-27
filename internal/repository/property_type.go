@@ -63,7 +63,7 @@ func (r *propertyTypeRepository) FindAll() ([]model.PropertyType, error) {
 }
 
 func (r *propertyTypeRepository) Update(id uint, data map[string]any) error {
-	return r.db.Model(&model.User{}).
+	return r.db.Model(&model.PropertyType{}).
 		Where("id = ?", id).
 		Updates(data).Error
 }
