@@ -599,6 +599,34 @@ func TestLoginAndRegistrationLimits(t *testing.T) {
 	a.call("POST", "/api/user", "", map[string]any{}, http.StatusTooManyRequests)
 }
 
+func TestSampleDataNeverTouchesExistingData(t *testing.T) {
+	a := newApp(t)
+	seed := func(password string) (users, listings, photos int64) {
+		t.Helper()
+		if err := errors.Join(config.SeedCatalog(a.db), config.SeedSample(a.db, password)); err != nil {
+			t.Fatal(err)
+		}
+		a.db.Model(&model.User{}).Count(&users)
+		a.db.Model(&model.Property{}).Count(&listings)
+		a.db.Model(&model.PropertyImage{}).Count(&photos)
+		return
+	}
+	if users, listings, photos := seed(password); users != 4 || listings != 12 || photos < 12 {
+		t.Fatalf("got %d users, %d listings, %d photos", users, listings, photos)
+	}
+	a.login("andi_wijaya", password)
+	if _, total := a.search("status=all"); total != 12 {
+		t.Errorf("want 12 visible listings, got %d", total)
+	}
+
+	// A second start changes nothing, even after the user deleted a listing.
+	a.db.Delete(&model.Property{}, 1)
+	if _, listings, _ := seed("sandi-lain"); listings != 11 {
+		t.Errorf("want 11 listings, got %d", listings)
+	}
+	a.login("andi_wijaya", password)
+}
+
 // Gemini being down is not a bug in this server, so the status must say "try later".
 func TestChatReportsOutage(t *testing.T) {
 	a := newApp(t)

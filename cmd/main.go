@@ -39,9 +39,13 @@ func main() {
 	config.InitDB()
 	logger.Log.Info("Database Initialized")
 
-	if os.Getenv("APP_ENV") == "development" {
-		config.RunSeeder(config.DB)
-		logger.Log.Info("Seeder completed")
+	if err := config.SeedCatalog(config.DB); err != nil {
+		log.Fatalf("Failed to create property and facility types: %v", err)
+	}
+	if os.Getenv("SEED_SAMPLE_DATA") == "true" {
+		if err := config.SeedSample(config.DB, os.Getenv("SEED_PASSWORD")); err != nil {
+			log.Fatalf("Failed to create sample data: %v", err)
+		}
 	}
 
 	geminiClient, err := gemini.NewClient(ctx, os.Getenv("GEMINI_API_KEY"), os.Getenv("GEMINI_MODEL"))

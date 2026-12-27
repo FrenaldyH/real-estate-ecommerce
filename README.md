@@ -97,7 +97,7 @@ cp .env.example .env
 go run ./cmd
 ```
 
-> **Peringatan:** `APP_ENV=development` menghapus semua tabel dan mengisi ulang data contoh setiap kali server mulai. Jangan dipakai pada database yang datanya ingin disimpan.
+Database kosong diisi data contoh kalau `SEED_SAMPLE_DATA=true`. Data yang sudah ada tidak pernah diubah. Isi `SEED_PASSWORD` kalau ingin masuk memakai akun contoh.
 
 **Frontend**
 
@@ -184,7 +184,7 @@ Filter yang didukung di `GET /api/property`:
 Environment variable penting di Railway:
 
 ```
-APP_ENV=production
+SEED_SAMPLE_DATA=false
 FRONTEND_URL=https://your-vercel-url.vercel.app
 JWT_KEY=your-secret-key
 JWT_EXP=1440
