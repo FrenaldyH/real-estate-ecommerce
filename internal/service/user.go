@@ -15,7 +15,8 @@ import (
 type UserService interface {
 	CreateUser(req dto.CreateUserRequest) (*dto.UserResponse, error)
 	GetUser(req dto.GetUserRequest) (*dto.UserResponse, error)
-	GetUsers() ([]dto.UserResponse, error)
+	GetPublicUser(req dto.GetUserRequest) (*dto.PublicUserResponse, error)
+	GetUsers() ([]dto.PublicUserResponse, error)
 	PutUser(username string, req dto.ModifyUserRequest) (*dto.UserResponse, error)
 	DeleteUser(username string) error
 }
@@ -45,6 +46,11 @@ func userModelToUserResponse(u *model.User) *dto.UserResponse {
 	}
 }
 
+// userModelToPublicResponse keeps only the fields that are safe to show to everyone.
+func userModelToPublicResponse(u *model.User) dto.PublicUserResponse {
+	return dto.PublicUserResponse{ID: u.ID, Username: u.Username, FullName: u.FullName, Role: u.Role}
+}
+
 // Method
 
 func (s *userService) CreateUser(req dto.CreateUserRequest) (*dto.UserResponse, error) {
@@ -60,6 +66,13 @@ func (s *userService) CreateUser(req dto.CreateUserRequest) (*dto.UserResponse, 
 	if existNIK != nil {
 		logger.Log.Info("NIK is already registered")
 		return nil, errors.New("NIK has already been registered")
+	}
+
+	// [CEK USERNAME DUPLIKAT]
+	existUsername, _ := s.repo.FindByUsername(req.Username)
+	if existUsername != nil {
+		logger.Log.Info("Username is already registered")
+		return nil, errors.New("Username is already registered")
 	}
 
 	// [HASH PASSWORD]
@@ -124,16 +137,28 @@ func (s *userService) GetUser(req dto.GetUserRequest) (*dto.UserResponse, error)
 	return userModelToUserResponse(user), nil
 }
 
-func (s *userService) GetUsers() ([]dto.UserResponse, error) {
+// GetPublicUser returns the profile that other people may see.
+func (s *userService) GetPublicUser(req dto.GetUserRequest) (*dto.PublicUserResponse, error) {
+	user, _ := s.repo.FindByUsername(req.Username)
+	if user == nil {
+		logger.Log.Info("Username not found")
+		return nil, errors.New("Username not found")
+	}
+
+	res := userModelToPublicResponse(user)
+	return &res, nil
+}
+
+func (s *userService) GetUsers() ([]dto.PublicUserResponse, error) {
 	users, _ := s.repo.FindAll()
 	if len(users) == 0 {
 		logger.Log.Info("No user found")
 		return nil, errors.New("No user found")
 	}
 
-	var res []dto.UserResponse
+	var res []dto.PublicUserResponse
 	for _, a := range users {
-		res = append(res, *userModelToUserResponse(&a))
+		res = append(res, userModelToPublicResponse(&a))
 	}
 
 	return res, nil
@@ -147,12 +172,17 @@ func (s *userService) PutUser(username string, req dto.ModifyUserRequest) (*dto.
 		return nil, errors.New("Username not found")
 	}
 
+	hashed, err := hash.HashPassword(req.Password)
+	if err != nil {
+		return nil, errors.New("Failed hashing password")
+	}
+
 	data := map[string]any{
 		"nik":          req.NIK,
 		"full_name":    req.FullName,
 		"email":        req.Email,
 		"phone_number": req.PhoneNumber,
-		"password":     req.Password,
+		"password":     hashed,
 	}
 
 	updatedData, err := s.repo.Update(user.ID, data)

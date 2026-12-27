@@ -6,7 +6,7 @@ type CreateUserRequest struct {
 	FullName    string `json:"full_name"    binding:"required,min=1,max=100"`
 	Email       string `json:"email"        binding:"required,email,max=255"`
 	PhoneNumber string `json:"phone_number" binding:"required,min=7,max=20"`
-	Password    string `json:"password" binding:"required,min=8,max=255"`
+	Password    string `json:"password" binding:"required,min=8,max=72"`
 }
 
 type LoginRequest struct {
@@ -23,7 +23,7 @@ type ModifyUserRequest struct {
 	FullName    string `json:"full_name"    binding:"required,min=1,max=100"`
 	Email       string `json:"email"        binding:"required,email,max=255"`
 	PhoneNumber string `json:"phone_number" binding:"required,min=7,max=20"`
-	Password    string `json:"password" binding:"required,min=8,max=255"`
+	Password    string `json:"password" binding:"required,min=8,max=72"`
 }
 
 type RoleUserRequst struct {

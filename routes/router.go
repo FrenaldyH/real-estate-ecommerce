@@ -119,7 +119,7 @@ func SetupRouter(db *gorm.DB) *gin.Engine {
 		user.GET("", userHandler.GetAllUser)
 		user.POST("", userHandler.RegisterUser)
 		user.DELETE("", middleware.Auth(), userHandler.DeleteUser)
-		user.GET("/:username", userHandler.GetUserByUsername)
+		user.GET("/:username", middleware.OptionalAuth(), userHandler.GetUserByUsername)
 		user.PUT("/:username", middleware.Auth(), userHandler.UpdateUser)
 	}
 

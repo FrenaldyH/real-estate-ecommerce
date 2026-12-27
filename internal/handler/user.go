@@ -52,11 +52,22 @@ func (h *userHandler) GetUserByUsername(c *gin.Context) {
 	req := dto.GetUserRequest{
 		Username: c.Param("username"),
 	}
-	res, err := h.service.GetUser(req)
-	if err != nil {
-		response.NotFound(c, err.Error())
+	// Only the account owner gets the full profile, with NIK, email and phone.
+	if c.GetString("username") == req.Username {
+		res, err := h.service.GetUser(req)
+		if err != nil {
+			response.NotFound(c, err.Error())
+			return
+		}
+		response.OK(c, "OK", res)
+		return
 	}
 
+	res, err := h.service.GetPublicUser(req)
+	if err != nil {
+		response.NotFound(c, err.Error())
+		return
+	}
 	response.OK(c, "OK", res)
 }
 

@@ -38,23 +38,18 @@ func NewAgentService(repo repository.AgentRepository, userRepo repository.UserRe
 // Helper
 
 func agentModelToAgentResponse(u *model.Agent) *dto.AgentResponse {
-	return &dto.AgentResponse{
+	res := &dto.AgentResponse{
 		ID:                  u.ID,
 		UserID:              u.UserID,
 		BioDescription:      u.BioDescription,
 		AgencyID:            u.AgencyID,
 		SIUP4:               u.SIUP4,
 		TotalPropertiesSold: u.TotalPropertiesSold,
-		User: dto.UserResponse{
-			ID:          u.User.ID,
-			NIK:         u.User.NIK,
-			FullName:    u.User.FullName,
-			Username:    u.User.Username,
-			Email:       u.User.Email,
-			PhoneNumber: u.User.PhoneNumber,
-			CreatedAt:   u.User.CreatedAt,
-		},
+		CreatedAt:           u.CreatedAt,
+		User:                userModelToPublicResponse(&u.User),
 	}
+	res.User.PhoneNumber = u.User.PhoneNumber
+	return res
 }
 
 // Method
@@ -176,7 +171,10 @@ func (s *agentService) PutAgent(username string, req dto.UpdateAgentRequest) (*d
 		return nil, errors.New("Agent not found")
 	}
 
-	hashed, _ := hash.HashPassword(req.Password)
+	hashed, err := hash.HashPassword(req.Password)
+	if err != nil {
+		return nil, errors.New("Failed hashing password")
+	}
 	userData := map[string]any{
 		"nik":          req.NIK,
 		"full_name":    req.FullName,
@@ -220,5 +218,11 @@ func (s *agentService) DeleteAgent(username string) error {
 		return errors.New("Agent not found")
 	}
 
-	return s.repo.Delete(agent.ID)
+	if err := s.repo.Delete(agent.ID); err != nil {
+		return err
+	}
+
+	// Give the normal user role back, mirroring CreateAgent.
+	_, err := s.userRepo.Update(user.ID, map[string]any{"role": model.RoleUser})
+	return err
 }

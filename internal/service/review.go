@@ -46,7 +46,7 @@ func toReviewResponse(r model.Review) dto.ReviewResponse {
 		Rating:     r.Rating,
 		Comment:    r.Comment,
 		CreatedAt:  r.CreatedAt,
-		User:       *userModelToUserResponse(&r.User), // reuse dari user.go
+		User:       userModelToPublicResponse(&r.User),
 	}
 }
 

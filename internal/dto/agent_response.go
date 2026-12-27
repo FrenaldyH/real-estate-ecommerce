@@ -12,8 +12,8 @@ type AgentResponse struct {
 	CreatedAt           time.Time `json:"created_at"`
 
 	// Nested
-	User   UserResponse    `json:"user"`
-	Agency *AgencyResponse `json:"agency,omitempty"`
+	User   PublicUserResponse `json:"user"`
+	Agency *AgencyResponse    `json:"agency,omitempty"`
 }
 
 type UpdateAgentResponse struct {
