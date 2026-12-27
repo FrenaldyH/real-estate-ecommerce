@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +14,7 @@ import (
 
 // A request that is still running when the server is told to stop must get its answer.
 func TestShutdownWaitsForOpenRequests(t *testing.T) {
-	logger.Init()
+	logger.Log = slog.New(slog.DiscardHandler)
 	const addr = "127.0.0.1:18099"
 	started := make(chan struct{})
 	mux := http.NewServeMux()
@@ -44,5 +46,29 @@ func TestShutdownWaitsForOpenRequests(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Error("shutdown failed:", err)
+	}
+}
+
+func TestAskOwnerValidatesInput(t *testing.T) {
+	const answers = "pemilik\nNama Pemilik\npemilik@example.com\n080000000009\n0000000000000009\n"
+	ask := func(in string, passwords ...string) error {
+		_, err := askOwner(strings.NewReader(in), io.Discard, func() (string, error) {
+			p := passwords[0]
+			passwords = passwords[1:]
+			return p, nil
+		})
+		return err
+	}
+	if err := ask(answers, "rahasia-123", "rahasia-123"); err != nil {
+		t.Error("valid input was refused:", err)
+	}
+	if ask(answers, "rahasia-123", "rahasia-124") == nil {
+		t.Error("different passwords were accepted")
+	}
+	if ask(answers, "pendek", "pendek") == nil {
+		t.Error("a short password was accepted")
+	}
+	if ask(strings.Replace(answers, "0000000000000009", "123", 1), "rahasia-123", "rahasia-123") == nil {
+		t.Error("a short NIK was accepted")
 	}
 }

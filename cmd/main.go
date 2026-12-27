@@ -28,6 +28,11 @@ func main() {
 		logger.Log.Debug("Environment variables loaded")
 	}
 
+	if len(os.Args) > 1 {
+		runCommand(os.Args[1])
+		return
+	}
+
 	// Docker and Ctrl+C ask the program to stop with these signals.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -75,6 +80,19 @@ func main() {
 	logger.Log.Info("Starting server", "addr", addr)
 	if err := serve(ctx, &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}); err != nil {
 		log.Fatalf("Server error: %v", err)
+	}
+}
+
+// runCommand handles the one-off tasks that are started by hand on the server.
+func runCommand(name string) {
+	switch name {
+	case "create-owner":
+		config.InitDB()
+		if err := createOwner(config.DB); err != nil {
+			log.Fatal("Akun owner tidak dibuat: ", err)
+		}
+	default:
+		log.Fatalf("unknown command %q", name)
 	}
 }
 

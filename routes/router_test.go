@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/config"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/dto"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/repository"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/service"
@@ -555,6 +556,18 @@ func TestIndexSurvivesLLMFailure(t *testing.T) {
 	if count() != before {
 		t.Errorf("re-index duplicated chunks: %d to %d", before, count())
 	}
+}
+
+// The create-owner command makes an account that can log in and use the owner pages.
+func TestCreateOwner(t *testing.T) {
+	a := newApp(t)
+	_, err := service.NewUserService(repository.NewUserRepository(a.db)).CreateOwner(dto.CreateUserRequest{
+		NIK: "0000000000000009", Username: "bos", FullName: "Bos", Email: "bos@example.com", PhoneNumber: "080000000009", Password: password,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.call("GET", "/api/agent/applications", a.login("bos", password), nil, http.StatusOK)
 }
 
 func TestReindexIsOwnerOnly(t *testing.T) {

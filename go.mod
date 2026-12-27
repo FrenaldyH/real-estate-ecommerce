@@ -9,6 +9,7 @@ require (
 	github.com/joho/godotenv v1.5.1
 	github.com/pgvector/pgvector-go v0.3.0
 	golang.org/x/crypto v0.60.0
+	golang.org/x/term v0.49.0
 	google.golang.org/genai v1.85.0
 	gorm.io/driver/postgres v1.6.0
 	gorm.io/gorm v1.31.1

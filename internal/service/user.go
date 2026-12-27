@@ -14,6 +14,7 @@ import (
 
 type UserService interface {
 	CreateUser(req dto.CreateUserRequest) (*dto.UserResponse, error)
+	CreateOwner(req dto.CreateUserRequest) (*dto.UserResponse, error)
 	GetUser(req dto.GetUserRequest) (*dto.UserResponse, error)
 	GetPublicUser(req dto.GetUserRequest) (*dto.PublicUserResponse, error)
 	GetUsers() ([]dto.PublicUserResponse, error)
@@ -89,6 +90,15 @@ func profileChanges(repo repository.UserRepository, user *model.User, req dto.Mo
 // Method
 
 func (s *userService) CreateUser(req dto.CreateUserRequest) (*dto.UserResponse, error) {
+	return s.create(req, model.RoleUser)
+}
+
+// CreateOwner makes a site owner. No HTTP route reaches it, only the create-owner command.
+func (s *userService) CreateOwner(req dto.CreateUserRequest) (*dto.UserResponse, error) {
+	return s.create(req, model.RoleOwner)
+}
+
+func (s *userService) create(req dto.CreateUserRequest, role model.UserRole) (*dto.UserResponse, error) {
 	// [CEK EMAIL DUPLIKAT]
 	existEmail, _ := s.repo.FindByEmail(req.Email)
 	if existEmail != nil {
@@ -123,7 +133,7 @@ func (s *userService) CreateUser(req dto.CreateUserRequest) (*dto.UserResponse, 
 		Email:       req.Email,
 		PhoneNumber: req.PhoneNumber,
 		Password:    hashed,
-		Role:        model.RoleUser,
+		Role:        role,
 	}
 
 	if err := s.repo.Create(user); err != nil {
