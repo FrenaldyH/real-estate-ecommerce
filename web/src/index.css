@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  --color-ink: #14231e;
+  --color-muted: #56655f;
+  --color-line: #d5ddd8;
+  --color-mist: #f1f5f2;
+  --color-pine: #0b5d4b;
+  --color-pine-dark: #084537;
+  --color-sun: #f0b429;
+  --color-alert: #a8281e;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-white font-sans text-ink antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-bold tracking-tight text-balance;
+    word-spacing: 0.06em; /* tight letters need clearer gaps between words */
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-pine;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-pine px-5 font-semibold text-white transition-colors hover:bg-pine-dark disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-quiet {
+    @apply border border-line bg-white text-ink hover:bg-mist;
+  }
+  .btn-danger {
+    @apply border border-line bg-white text-alert hover:bg-mist;
+  }
+  .input {
+    @apply min-h-11 w-full rounded-lg border border-[#a9b5af] bg-white px-3 py-2 text-base;
+  }
+  .panel {
+    @apply rounded-xl border border-line bg-white p-5 sm:p-6;
+  }
+  .link {
+    @apply font-semibold text-pine underline underline-offset-4 hover:text-pine-dark;
+  }
+}
