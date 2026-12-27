@@ -32,14 +32,23 @@ type AIService interface {
 
 // ─── Implementation ───────────────────────────────────────────────────────────
 
+// LLM is the part of the Gemini client this service needs; tests replace it with a fake.
+type LLM interface {
+	Embed(ctx context.Context, text string) ([]float32, error)
+	Generate(ctx context.Context, systemPrompt string, history []gemini.ChatMessage, userMessage string) (string, error)
+}
+
+// maxHistory is the number of earlier chat messages sent to the model.
+const maxHistory = 20
+
 type aiService struct {
-	gemini        *gemini.Client
+	gemini        LLM
 	knowledgeRepo repository.KnowledgeRepository
 	propertyRepo  repository.PropertyRepository
 }
 
 func NewAIService(
-	geminiClient *gemini.Client,
+	geminiClient LLM,
 	knowledgeRepo repository.KnowledgeRepository,
 	propertyRepo repository.PropertyRepository,
 ) AIService {
@@ -53,7 +62,7 @@ func NewAIService(
 // ─── Chat (RAG pipeline) ─────────────────────────────────────────────────────
 
 func (s *aiService) Chat(ctx context.Context, req dto.ChatRequest) (*dto.ChatResponse, error) {
-	// [1] Embed user query into a 768-dim vector
+	// [1] Embed user query into a 3072-dim vector
 	queryEmbedding, err := s.gemini.Embed(ctx, req.Message)
 	if err != nil {
 		logger.Log.Error("failed to embed user query", slog.String("error", err.Error()))
@@ -74,6 +83,10 @@ func (s *aiService) Chat(ctx context.Context, req dto.ChatRequest) (*dto.ChatRes
 	systemPrompt := buildSystemPrompt(retrievedContext)
 
 	// [5] Map history DTO → gemini.ChatMessage (Gemini uses "model" not "assistant")
+	// Only the latest turns are sent, so long chats cannot grow the token cost without limit.
+	if extra := len(req.History) - maxHistory; extra > 0 {
+		req.History = req.History[extra:]
+	}
 	var history []gemini.ChatMessage
 	for _, h := range req.History {
 		role := h.Role
@@ -99,105 +112,51 @@ func (s *aiService) Chat(ctx context.Context, req dto.ChatRequest) (*dto.ChatRes
 // ─── Indexing ────────────────────────────────────────────────────────────────
 
 func (s *aiService) IndexProperties(ctx context.Context) error {
-	logger.Log.Info("starting property indexing")
-
 	properties, err := s.propertyRepo.FindAll()
 	if err != nil {
 		return fmt.Errorf("failed to fetch properties: %w", err)
 	}
 
-	// Clear stale chunks before re-indexing to prevent duplicates
-	if err := s.knowledgeRepo.DeleteBySource(model.ChunkSourceProperty); err != nil {
-		return fmt.Errorf("failed to clear old property chunks: %w", err)
-	}
-
 	var chunks []model.KnowledgeChunk
 	for _, p := range properties {
-		text := propertyToText(p)
-		embedding, err := s.gemini.Embed(ctx, text)
-		if err != nil {
-			logger.Log.Error("failed to embed property", slog.Uint64("property_id", uint64(p.ID)), slog.String("error", err.Error()))
-			continue // skip individual failure, do not abort the full batch
-		}
-
 		refID := p.ID
-		chunks = append(chunks, model.KnowledgeChunk{
-			Source:    model.ChunkSourceProperty,
-			RefID:     &refID,
-			Title:     p.Title,
-			Content:   text,
-			Embedding: pgvector.NewVector(embedding),
-		})
+		chunks = append(chunks, model.KnowledgeChunk{RefID: &refID, Title: p.Title, Content: propertyToText(p)})
 	}
-
-	if err := s.knowledgeRepo.BulkCreate(chunks); err != nil {
-		return fmt.Errorf("failed to save property chunks: %w", err)
-	}
-
-	logger.Log.Info("property indexing completed", slog.Int("count", len(chunks)))
-	return nil
+	return s.replaceIndex(ctx, model.ChunkSourceProperty, chunks)
 }
 
 func (s *aiService) IndexFAQ(ctx context.Context) error {
-	logger.Log.Info("starting FAQ indexing")
-
-	if err := s.knowledgeRepo.DeleteBySource(model.ChunkSourceFAQ); err != nil {
-		return fmt.Errorf("failed to clear old FAQ chunks: %w", err)
-	}
-
 	var chunks []model.KnowledgeChunk
 	for _, faq := range staticFAQs() {
-		text := fmt.Sprintf("Q: %s\nA: %s", faq.question, faq.answer)
-		embedding, err := s.gemini.Embed(ctx, text)
-		if err != nil {
-			logger.Log.Error("failed to embed FAQ entry", slog.String("question", faq.question), slog.String("error", err.Error()))
-			continue
-		}
-
-		chunks = append(chunks, model.KnowledgeChunk{
-			Source:    model.ChunkSourceFAQ,
-			Title:     faq.question,
-			Content:   text,
-			Embedding: pgvector.NewVector(embedding),
-		})
+		chunks = append(chunks, model.KnowledgeChunk{Title: faq.question, Content: fmt.Sprintf("Q: %s\nA: %s", faq.question, faq.answer)})
 	}
-
-	if err := s.knowledgeRepo.BulkCreate(chunks); err != nil {
-		return fmt.Errorf("failed to save FAQ chunks: %w", err)
-	}
-
-	logger.Log.Info("FAQ indexing completed", slog.Int("count", len(chunks)))
-	return nil
+	return s.replaceIndex(ctx, model.ChunkSourceFAQ, chunks)
 }
 
 func (s *aiService) IndexBusinessContext(ctx context.Context) error {
-	logger.Log.Info("starting business context indexing")
-
-	if err := s.knowledgeRepo.DeleteBySource(model.ChunkSourceBusiness); err != nil {
-		return fmt.Errorf("failed to clear old business context chunks: %w", err)
-	}
-
 	var chunks []model.KnowledgeChunk
 	for _, bc := range staticBusinessContext() {
-		embedding, err := s.gemini.Embed(ctx, bc.content)
+		chunks = append(chunks, model.KnowledgeChunk{Title: bc.title, Content: bc.content})
+	}
+	return s.replaceIndex(ctx, model.ChunkSourceBusiness, chunks)
+}
+
+// replaceIndex embeds every chunk first and only then swaps out the old index,
+// so a failing Gemini call never leaves the chatbot without knowledge.
+func (s *aiService) replaceIndex(ctx context.Context, source model.ChunkSource, chunks []model.KnowledgeChunk) error {
+	for i := range chunks {
+		embedding, err := s.gemini.Embed(ctx, chunks[i].Content)
 		if err != nil {
-			logger.Log.Error("failed to embed business context", slog.String("title", bc.title), slog.String("error", err.Error()))
-			continue
+			return fmt.Errorf("failed to embed %q, keeping the old %s index: %w", chunks[i].Title, source, err)
 		}
-
-		chunks = append(chunks, model.KnowledgeChunk{
-			Source:    model.ChunkSourceBusiness,
-			Title:     bc.title,
-			Content:   bc.content,
-			Embedding: pgvector.NewVector(embedding),
-		})
+		chunks[i].Source = source
+		chunks[i].Embedding = pgvector.NewVector(embedding)
 	}
 
-	if err := s.knowledgeRepo.BulkCreate(chunks); err != nil {
-		return fmt.Errorf("failed to save business context chunks: %w", err)
+	if err := s.knowledgeRepo.ReplaceSource(source, chunks); err != nil {
+		return fmt.Errorf("failed to save %s chunks: %w", source, err)
 	}
-
-	logger.Log.Info("business context indexing completed", slog.Int("count", len(chunks)))
+	logger.Log.Info("indexing completed", slog.String("source", string(source)), slog.Int("count", len(chunks)))
 	return nil
 }
 

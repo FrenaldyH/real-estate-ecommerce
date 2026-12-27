@@ -7,7 +7,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func Agent() gin.HandlerFunc {
+// RequireRole lets a request through only when the token carries the given role.
+func RequireRole(want model.UserRole) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role, exists := c.Get("role")
 		if !exists {
@@ -25,14 +26,14 @@ func Agent() gin.HandlerFunc {
 			return
 		}
 
-		if role != string(model.RoleAgent) {
-			logger.Log.Info("Access denied: user is not an agent")
+		if role != string(want) {
+			logger.Log.Info("Access denied: role is not " + string(want))
 			response.Forbidden(c)
 			c.Abort()
 			return
 		}
 
-		logger.Log.Debug("Agent access granted")
+		logger.Log.Debug("Role access granted")
 		c.Next()
 	}
 }

@@ -10,8 +10,8 @@ type KnowledgeRepository interface {
 	// SimilaritySearch mencari chunk paling relevan berdasarkan cosine distance
 	SimilaritySearch(embedding pgvector.Vector, limit int) ([]model.KnowledgeChunk, error)
 	Create(chunk *model.KnowledgeChunk) error
-	BulkCreate(chunks []model.KnowledgeChunk) error
-	DeleteBySource(source model.ChunkSource) error
+	// ReplaceSource swaps all chunks of one source atomically
+	ReplaceSource(source model.ChunkSource, chunks []model.KnowledgeChunk) error
 	DeleteByRefID(refID uint) error
 }
 
@@ -39,15 +39,16 @@ func (r *knowledgeRepository) Create(chunk *model.KnowledgeChunk) error {
 	return r.db.Create(chunk).Error
 }
 
-func (r *knowledgeRepository) BulkCreate(chunks []model.KnowledgeChunk) error {
-	if len(chunks) == 0 {
-		return nil
-	}
-	return r.db.CreateInBatches(chunks, 50).Error
-}
-
-func (r *knowledgeRepository) DeleteBySource(source model.ChunkSource) error {
-	return r.db.Where("source = ?", source).Delete(&model.KnowledgeChunk{}).Error
+func (r *knowledgeRepository) ReplaceSource(source model.ChunkSource, chunks []model.KnowledgeChunk) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("source = ?", source).Delete(&model.KnowledgeChunk{}).Error; err != nil {
+			return err
+		}
+		if len(chunks) == 0 {
+			return nil
+		}
+		return tx.CreateInBatches(chunks, 50).Error
+	})
 }
 
 func (r *knowledgeRepository) DeleteByRefID(refID uint) error {

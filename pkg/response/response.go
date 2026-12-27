@@ -64,6 +64,13 @@ func Forbidden(c *gin.Context) {
 	})
 }
 
+func TooManyRequests(c *gin.Context) {
+	c.JSON(http.StatusTooManyRequests, Response{
+		Success: false,
+		Error:   "terlalu banyak permintaan, coba lagi sebentar",
+	})
+}
+
 func ValidationError(c *gin.Context, err string) {
 	c.JSON(http.StatusUnprocessableEntity, Response{
 		Success: false,
