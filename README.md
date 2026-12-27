@@ -2,217 +2,163 @@
 
 [![CI](https://github.com/FrenaldyH/real-estate-ecommerce/actions/workflows/ci.yml/badge.svg)](https://github.com/FrenaldyH/real-estate-ecommerce/actions/workflows/ci.yml)
 
-RumahKu adalah aplikasi web untuk jual beli dan sewa properti di Indonesia. Pengguna bisa mencari properti berdasarkan berbagai filter, agen bisa memposting listing, dan tersedia chatbot berbasis AI untuk membantu pertanyaan seputar properti.
+Situs untuk mencari properti yang dijual atau disewa. Agen memasang properti, pengguna menyimpan dan mengulasnya, dan chatbot menjawab pertanyaan dari data situs.
 
-Project ini terdiri dari dua bagian:
-
-- **Backend** => REST API menggunakan Go + Gin, data disimpan di PostgreSQL
-- **Frontend** => Antarmuka web menggunakan React + TypeScript + Vite
-
----
+Ini proyek portofolio. Semua properti, agen, dan nomor telepon di dalamnya adalah data contoh.
 
 ## Fitur
 
-- Pencarian dan filter properti (kota, provinsi, tipe, harga, status, jenis listing)
-- Autentikasi berbasis JWT dengan tiga role: User, Agent, Owner
-- Agent dapat membuat, mengedit, dan menghapus listing properti beserta foto dan fasilitas
-- Pengguna dapat menyimpan properti ke wishlist dan memberikan ulasan beserta rating
-- Chatbot AI yang bisa menjawab pertanyaan seputar properti dan layanan platform
-- Upload gambar properti via Cloudinary
-
----
+- Pencarian dengan gabungan saringan kota, provinsi, tipe, status, harga, dan jenis penawaran, lengkap dengan urutan dan halaman
+- Tiga peran: pengguna, agen, dan pemilik situs. Agen baru bisa memasang properti setelah disetujui pemilik situs
+- Agen mengelola data, foto (lewat tautan), dan fasilitas propertinya sendiri
+- Wishlist, ulasan, dan rating
+- Chatbot RAG: pertanyaan dicocokkan dengan pgvector, lalu dijawab Gemini hanya dari teks yang ditemukan. Pengetahuannya ikut berubah setiap kali properti berubah
 
 ## Teknologi
 
-**Backend**
-
-| Komponen | Teknologi |
+| Bagian | Teknologi |
 |---|---|
-| Bahasa | Go |
-| Framework | Gin |
-| ORM | GORM |
-| Database | PostgreSQL + pgvector |
-| Auth | JWT |
-| AI | Google Gemini API |
-| Deploy | Railway |
+| API | Go 1.26, Gin, GORM, JWT |
+| Database | PostgreSQL 16 dengan pgvector |
+| Chatbot | Gemini (`gemini-3.5-flash-lite`, `gemini-embedding-2`) |
+| Web | React 19, TypeScript, Vite, Tailwind CSS 4 |
+| Server | Docker Compose, Caddy |
 
-**Frontend**
-
-| Komponen | Teknologi |
-|---|---|
-| Framework | React 18 + TypeScript |
-| Build tool | Vite |
-| Styling | Tailwind CSS |
-| Routing | React Router 7 |
-| Storage gambar | Cloudinary |
-| Deploy | Vercel |
-
----
-
-## Struktur Project
-
-```
-real-estate-ecommerce/       => Backend (repo ini)
-  cmd/                       => Entry point aplikasi
-  config/                    => Koneksi DB, migrasi, seeder
-  internal/
-    handler/                 => HTTP handler (controller)
-    service/                 => Business logic
-    repository/              => Query ke database
-    model/                   => Struct model GORM
-    dto/                     => Request & response struct
-    middleware/               => Auth, role check
-  routes/                    => Definisi semua route
-  pkg/                       => Utilitas (JWT, logger, response, dsb)
-
-real-estate-ecommerce_fe/    => Frontend (repo terpisah)
-  src/app/
-    pages/                   => Halaman-halaman utama
-    components/              => Komponen UI yang reusable
-    services/                => Fungsi fetch ke API backend
-    context/                 => React context (auth, wishlist, toast)
-```
-
----
-
-## Menjalankan Secara Lokal
-
-**Cara tercepat: Docker**
+## Menjalankan dengan Docker
 
 ```bash
 cp .env.example .env
-# isi JWT_KEY dan GEMINI_API_KEY di .env
+# isi JWT_KEY dengan hasil: openssl rand -hex 32
 docker compose up --build
 ```
 
-API berjalan di `http://localhost:8080`, lengkap dengan PostgreSQL + pgvector dan data contoh.
+Buka http://localhost:3000. Database yang masih kosong diisi 12 properti contoh. Data yang sudah ada tidak pernah diubah.
 
-**Tanpa Docker**
+- **Akun contoh:** isi `SEED_PASSWORD` di `.env` sebelum menjalankan yang pertama kali, lalu masuk sebagai `budi_santoso` (pengguna) atau `andi_wijaya` (agen). Kalau dibiarkan kosong, password akun contoh dibuat acak.
+- **Akun pemilik situs:** `docker compose exec api ./server create-owner`
+- **Chatbot:** isi `GEMINI_API_KEY`. Tanpa kunci, bagian lain situs tetap berjalan.
 
-Prasyarat: Go 1.26+ dan PostgreSQL dengan ekstensi [pgvector](https://github.com/pgvector/pgvector).
+## Mengembangkan tanpa Docker
 
-```bash
-cp .env.example .env
-# isi JWT_KEY dan GEMINI_API_KEY, lalu sesuaikan DB_*
-go run ./cmd
-```
-
-Database kosong diisi data contoh kalau `SEED_SAMPLE_DATA=true`. Data yang sudah ada tidak pernah diubah. Isi `SEED_PASSWORD` kalau ingin masuk memakai akun contoh.
-
-**Frontend**
+Perlu Go 1.26, Node 24, dan PostgreSQL dengan [pgvector](https://github.com/pgvector/pgvector).
 
 ```bash
-cd real-estate-ecommerce_fe
-npm install
-
-# Salin dan isi env
-cp .env.example .env
-# isi VITE_API_URL=http://localhost:8080
-
-npm run dev
+go run ./cmd                              # API di http://localhost:8080
+cd web && npm install && npm run dev      # web di http://localhost:5173
 ```
 
----
+Vite meneruskan `/api` ke API. Kalau API memakai alamat lain, jalankan dengan `API_URL=http://localhost:9000 npm run dev`.
+
+## Struktur
+
+```
+cmd/                  server, create-owner, dan eval-chatbot
+config/               koneksi database, migrasi, data contoh
+routes/               daftar route dan test API
+internal/
+  handler/            membaca request dan menulis response
+  service/            aturan bisnis dan chatbot
+  repository/         query database
+  model/, dto/        tabel, bentuk request dan response
+  middleware/         login, peran, batas permintaan
+  chateval/           40 pertanyaan evaluasi chatbot
+pkg/                  Gemini, JWT, hash, logger, response
+web/                  aplikasi web
+deploy/               pemasangan di server
+docs/                 skema database
+```
 
 ## Test
-
-```bash
-go test ./internal/... ./pkg/...   # tanpa database
-```
-
-Test API memakai PostgreSQL sungguhan dan mengosongkan semua tabel, jadi nama databasenya wajib mengandung `_test`:
 
 ```bash
 docker run -d --rm --name rumahku-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=realestate_test \
   -p 127.0.0.1:55432:5432 pgvector/pgvector:pg16
 
 export TEST_DATABASE_URL="host=127.0.0.1 port=55432 user=postgres password=test dbname=realestate_test sslmode=disable"
-go test ./...
+go test -race ./...
+cd web && npm test && npm run build
 ```
 
-Tanpa `TEST_DATABASE_URL`, test API dilewati. Gemini selalu diganti klien tiruan, jadi test tidak memakai kuota. GitHub Actions menjalankan format, vet, test, dan build di setiap push ke `main` dan setiap pull request.
+Test API mengosongkan semua tabel, jadi nama databasenya wajib mengandung `_test`. Tanpa `TEST_DATABASE_URL`, test itu dilewati. Gemini diganti klien tiruan, jadi test tidak memakai kuota.
 
----
+**Evaluasi chatbot** memakai Gemini sungguhan dan data contoh:
 
-## Endpoint API Utama
+```bash
+go run ./cmd eval-chatbot
+```
 
-| Method | Path | Keterangan | Auth |
+Perintah ini mengajukan 40 pertanyaan, enam di antaranya memang tidak ada jawabannya, lalu menghitung berapa kali sumber yang benar ditemukan, fakta jawabannya benar, dan chatbot mengaku tidak tahu.
+
+## API
+
+Semua response berbentuk `{success, message, data, meta, error}`. Token dikirim lewat header `Authorization: Bearer <token>`.
+
+| Method | Path | Keterangan | Akses |
 |---|---|---|---|
-| POST | /api/login | Login | - |
-| POST | /api/user | Registrasi | - |
-| GET | /api/user | Daftar user (data publik) | - |
-| GET | /api/user/:username | Profil publik; profil lengkap hanya untuk pemilik akun | Opsional |
-| PUT | /api/user/:username | Ubah profil sendiri | User |
-| GET | /api/property | Daftar properti (mendukung satu filter) | - |
-| GET | /api/property/:id | Detail properti | - |
-| POST | /api/property | Buat listing baru | Agent |
-| PUT | /api/property/:id | Ubah listing | Agent (pemilik) |
-| DELETE | /api/property/:id | Hapus listing | Agent (pemilik) |
-| POST | /api/property/:id/image | Tambah gambar (URL Cloudinary) | Agent (pemilik) |
-| POST | /api/property/:id/facility | Tambah fasilitas | Agent (pemilik) |
-| GET | /api/agent | Daftar agen | - |
-| POST | /api/agent | Daftar sebagai agen | User |
-| GET | /api/wishlist | Wishlist pengguna | User |
-| POST | /api/wishlist | Tambah ke wishlist | User |
-| POST | /api/property/:id/review | Buat ulasan | User |
-| POST | /api/ai/chat | Chat dengan asisten AI (20 permintaan per menit per IP) | - |
-| POST | /api/ai/reindex | Perbarui pengetahuan chatbot | Owner |
+| POST | /api/login | Masuk (10 kali per menit per IP) | Semua |
+| POST | /api/user | Daftar akun (20 kali per menit per IP) | Semua |
+| GET | /api/user/:username | Profil publik; lengkap untuk pemilik akun | Semua |
+| PUT, DELETE | /api/user/:username, /api/user | Ubah atau hapus akun sendiri | Pengguna |
+| GET | /api/property | Cari properti | Semua |
+| GET | /api/property/:id | Detail properti dan kontak agen | Semua |
+| POST | /api/property | Pasang properti | Agen |
+| PUT, DELETE | /api/property/:id | Ubah atau hapus properti | Agen pemilik |
+| POST, DELETE | /api/property/:id/image[/:image_id] | Foto | Agen pemilik |
+| POST, PUT, DELETE | /api/property/:id/facility[/:facility_id] | Fasilitas | Agen pemilik |
+| GET | /api/property-type, /api/facility-type | Pilihan untuk formulir | Semua |
+| GET, POST | /api/property/:id/review | Baca atau tulis ulasan | Semua, Pengguna |
+| PUT, DELETE | /api/review/:property_id | Ubah atau hapus ulasan sendiri | Pengguna |
+| GET, POST, DELETE | /api/wishlist[/:wishlist_id] | Wishlist | Pengguna |
+| GET | /api/agent, /api/agent/top, /api/agent/:username | Agen yang disetujui | Semua |
+| POST, DELETE | /api/agent | Ajukan diri atau berhenti jadi agen | Pengguna |
+| PUT | /api/agent/:username | Ubah profil agen sendiri | Agen |
+| GET | /api/agent/applications | Semua pengajuan | Pemilik situs |
+| PUT | /api/agent/:username/status | Setujui atau tolak | Pemilik situs |
+| POST | /api/ai/chat | Tanya chatbot (20 kali per menit per IP) | Semua |
+| POST | /api/ai/reindex | Bangun ulang pengetahuan chatbot | Pemilik situs |
 
-NIK dan email tidak pernah muncul di respons publik. Nomor HP hanya ditampilkan untuk agen.
+Saringan `GET /api/property`, semuanya bisa digabung:
 
-Filter yang didukung di `GET /api/property`:
+| Parameter | Nilai |
+|---|---|
+| `city`, `province` | sebagian nama |
+| `type` | nama tipe, misalnya `Rumah` |
+| `listing-type` | `dijual`, `disewa` |
+| `status` | `available`, `sold`, `rented`, `inactive`, `all`; bawaannya semua kecuali `inactive` |
+| `min`, `max` | harga |
+| `agent` | ID agen |
+| `sort` | `newest`, `price-asc`, `price-desc` |
+| `page`, `limit` | bawaan 1 dan 12, `limit` paling besar 50 |
 
-```
-?city=Jakarta
-?province=Bali
-?type=Rumah
-?status=available
-?listing-type=dijual
-?min=500000000&max=2000000000
-```
+NIK dan email tidak pernah muncul di response publik. Nomor HP hanya ditampilkan untuk agen.
 
----
+## Memasang di server
 
-## Deployment
+Perlu server Linux dengan Docker, port 80 dan 443 yang kosong, dan akses SSH.
 
-| Layanan | Platform | Branch |
-|---|---|---|
-| Backend (Go) | Railway | main |
-| Frontend (React) | Vercel | main |
-| Database | Railway PostgreSQL | - |
-
-Environment variable penting di Railway:
-
-```
-SEED_SAMPLE_DATA=false
-FRONTEND_URL=https://your-vercel-url.vercel.app
-JWT_KEY=your-secret-key
-JWT_EXP=1440
-GEMINI_API_KEY=your-key
+```bash
+deploy/deploy.sh nama-host-ssh
 ```
 
-Variabel `DB_*` juga wajib diisi; lihat [.env.example](.env.example).
+Skrip ini membangun image di laptop, mengirimnya lewat SSH, membuat kunci rahasia di server, lalu menyalakan semuanya. Tanpa domain, alamatnya `https://<IP>.sslip.io`; dengan domain, ubah `SITE_ADDRESS` di `~/rumahku/.env`. Jalankan skrip yang sama untuk memperbarui.
+
+Setelah pemasangan pertama, di server:
+
+```bash
+cd ~/rumahku
+nano .env                                             # isi GEMINI_API_KEY
+docker compose up -d
+docker compose exec api ./server create-owner
+(crontab -l 2>/dev/null; echo '15 3 * * * $HOME/rumahku/backup.sh') | crontab -
+```
+
+Backup harian disimpan tujuh hari di `~/rumahku/backups`. Cara memulihkannya tertulis di [deploy/backup.sh](deploy/backup.sh).
 
 Database yang dibuat sebelum indeks unik diubah perlu menjalankan [migration/partial-unique-indexes.sql](migration/partial-unique-indexes.sql) satu kali.
 
-Environment variable penting di Vercel:
-
-```
-VITE_API_URL=https://your-railway-url.up.railway.app
-VITE_CLOUDINARY_CLOUD_NAME=your-cloud-name
-VITE_CLOUDINARY_UPLOAD_PRESET=your-preset
-```
-
----
-
 ## Kontributor
 
-| Nama | Peran di backend |
+| Nama | Peran |
 |---|---|
-| Frenaldy Bestabba Hasugian | Struktur proyek, model dan migrasi database, autentikasi JWT, CRUD user, agen, properti, wishlist, dan ulasan, chatbot RAG, test dan CI |
-| Dimas Setiaji | CRUD fasilitas properti, pembaruan peran agen, CORS dan persiapan deployment, data gambar contoh |
-
-## Tantangan Selama Pengembangan
-- Bug saat deploy
-- Ketinggalan endpoint
-- Penyimpanan dan pengkonversian image
+| Frenaldy Bestabba Hasugian | Struktur proyek, model dan migrasi database, autentikasi JWT, CRUD user, agen, properti, wishlist, dan ulasan, chatbot RAG, test dan CI, frontend di `web/`, pemasangan di server |
+| Dimas Setiaji | Backend: CRUD fasilitas properti, pembaruan peran agen, CORS dan persiapan deployment, data gambar contoh |
