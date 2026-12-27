@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/dto"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/logger"
 	"gorm.io/gorm"
@@ -21,7 +22,7 @@ type PropertyRepository interface {
 	FindByPropertyTypeName(name string) ([]model.Property, error)
 	FindByPriceRange(min, max float64) ([]model.Property, error)
 	FindByListingType(listingType model.ListingType) ([]model.Property, error)
-	Update(id uint, data map[string]any) error
+	Update(id uint, data *dto.UpdatePropertyRequest) error
 	Delete(id uint) error
 }
 
@@ -146,7 +147,8 @@ func (r *propertyRepository) FindByListingType(listingType model.ListingType) ([
 	return ps, err
 }
 
-func (r *propertyRepository) Update(id uint, data map[string]any) error {
+// Update writes only the fields that are set (non-nil) in data.
+func (r *propertyRepository) Update(id uint, data *dto.UpdatePropertyRequest) error {
 	return r.db.Model(&model.Property{}).
 		Where("id = ?", id).
 		Updates(data).Error

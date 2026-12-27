@@ -24,7 +24,7 @@ type PropertyService interface {
 	GetByListingType(listingType string) ([]dto.PropertyListResponse, error)
 	GetByPriceRange(min, max float64) ([]dto.PropertyListResponse, error)
 	CreatePropertyByAgent(username string, req dto.CreatePropertyRequest) (*dto.PropertyDetailResponse, error)
-	UpdatePropertyByAgent(username string, propertyID uint, data map[string]any) (*dto.PropertyDetailResponse, error)
+	UpdatePropertyByAgent(username string, propertyID uint, req dto.UpdatePropertyRequest) (*dto.PropertyDetailResponse, error)
 	DeletePropertyByAgent(username string, propertyID uint) error
 	CreateImageByAgent(username string, propertyID uint, req dto.CreateImageRequest) (*dto.CreateImageResponse, error)
 	DeleteImage(username string, propertyID uint, imageID uint) error
@@ -326,7 +326,7 @@ func (s *propertyService) CreatePropertyByAgent(username string, req dto.CreateP
 	return s.GetByID(newProperty.ID)
 }
 
-func (s *propertyService) UpdatePropertyByAgent(username string, propertyID uint, data map[string]any) (*dto.PropertyDetailResponse, error) {
+func (s *propertyService) UpdatePropertyByAgent(username string, propertyID uint, req dto.UpdatePropertyRequest) (*dto.PropertyDetailResponse, error) {
 	agentID, err := s.agentRepo.FindAgentIDByUsername(username)
 	if err != nil {
 		logger.Log.Info("agent id not found")
@@ -344,7 +344,7 @@ func (s *propertyService) UpdatePropertyByAgent(username string, propertyID uint
 	}
 
 	// [UPDATE]
-	if err := s.repo.Update(propertyID, data); err != nil {
+	if err := s.repo.Update(propertyID, &req); err != nil {
 		logger.Log.Error(fmt.Sprintf("Failed to update property %d: %v", propertyID, err))
 		return nil, errors.New("failed to update property")
 	}

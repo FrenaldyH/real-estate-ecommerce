@@ -209,6 +209,7 @@ func (h *propertyHandler) PostProperty(c *gin.Context) {
 	if err != nil {
 		logger.Log.Info("Unauthorized")
 		response.Unauthorized(c)
+		return
 	}
 
 	var req dto.CreatePropertyRequest
@@ -241,14 +242,14 @@ func (h *propertyHandler) PutProperty(c *gin.Context) {
 		return
 	}
 
-	var data map[string]any
-	if err := c.ShouldBindJSON(&data); err != nil {
+	var req dto.UpdatePropertyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Log.Info("Bad request")
 		response.BadRequest(c, err.Error())
 		return
 	}
 
-	res, err := h.propertyService.UpdatePropertyByAgent(username, id, data)
+	res, err := h.propertyService.UpdatePropertyByAgent(username, id, req)
 	if err != nil {
 		if err.Error() == "unauthorized: you do not own this property" {
 			response.Forbidden(c)

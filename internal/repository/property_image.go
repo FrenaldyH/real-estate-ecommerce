@@ -65,7 +65,7 @@ func (r *propertyImageRepository) FindByPropertyID(propertyID uint) ([]model.Pro
 	return pis, err
 }
 
-func (r *propertyImageRepository) FindByPropertyIDAndPropertyImageID(propertyImageID uint, propertyID uint) (*model.PropertyImage, error) {
+func (r *propertyImageRepository) FindByPropertyIDAndPropertyImageID(propertyID uint, propertyImageID uint) (*model.PropertyImage, error) {
 	var pi model.PropertyImage
 	err := r.db.
 		Where("id = ? AND property_id = ?", propertyImageID, propertyID).
