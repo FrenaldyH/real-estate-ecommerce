@@ -103,12 +103,12 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 	}
 
 	// [PUBLIK]
-	api.POST("/login", authHandler.Login)
+	api.POST("/login", middleware.RateLimit(10), middleware.MaxBody(4<<10), authHandler.Login)
 
 	user := api.Group("/user")
 	{
 		user.GET("", userHandler.GetAllUser)
-		user.POST("", userHandler.RegisterUser)
+		user.POST("", middleware.RateLimit(20), userHandler.RegisterUser)
 		user.DELETE("", middleware.Auth(), userHandler.DeleteUser)
 		user.GET("/:username", middleware.OptionalAuth(), userHandler.GetUserByUsername)
 		user.PUT("/:username", middleware.Auth(), userHandler.UpdateUser)

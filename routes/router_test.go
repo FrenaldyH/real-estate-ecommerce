@@ -569,6 +569,20 @@ func TestChatLimits(t *testing.T) {
 	chat("halo", 0, http.StatusTooManyRequests)
 }
 
+// Guessing passwords and mass registration are slowed down per IP.
+func TestLoginAndRegistrationLimits(t *testing.T) {
+	a := newApp(t)
+	wrong := map[string]any{"username": "budi", "password": "salah"}
+	for range 10 {
+		a.call("POST", "/api/login", "", wrong, http.StatusUnauthorized)
+	}
+	a.call("POST", "/api/login", "", wrong, http.StatusTooManyRequests)
+	for range 20 {
+		a.call("POST", "/api/user", "", map[string]any{}, http.StatusBadRequest)
+	}
+	a.call("POST", "/api/user", "", map[string]any{}, http.StatusTooManyRequests)
+}
+
 // Gemini being down is not a bug in this server, so the status must say "try later".
 func TestChatReportsOutage(t *testing.T) {
 	a := newApp(t)
