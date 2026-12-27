@@ -1,0 +1,35 @@
+# API + PostgreSQL with pgvector, for local development.
+# JWT_KEY and GEMINI_API_KEY come from .env.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: realestate
+    healthcheck:
+      # -h forces TCP: the image briefly runs a socket-only server while it initialises.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 15
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: realestate
+      DB_SSLMODE: disable
+      DB_TIMEZONE: Asia/Jakarta
+      JWT_KEY: ${JWT_KEY:?isi JWT_KEY di .env}
+      JWT_EXP: ${JWT_EXP:-1440}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?isi GEMINI_API_KEY di .env}
+      APP_ENV: ${APP_ENV:-development}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      PORT: 8080

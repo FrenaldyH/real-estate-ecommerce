@@ -1,5 +1,7 @@
 # RumahKu — Platform Properti Online
 
+[![CI](https://github.com/FrenaldyH/real-estate-ecommerce/actions/workflows/ci.yml/badge.svg)](https://github.com/FrenaldyH/real-estate-ecommerce/actions/workflows/ci.yml)
+
 RumahKu adalah aplikasi web untuk jual beli dan sewa properti di Indonesia. Pengguna bisa mencari properti berdasarkan berbagai filter, agen bisa memposting listing, dan tersedia chatbot berbasis AI untuk membantu pertanyaan seputar properti.
 
 Project ini terdiri dari dua bagian:
@@ -75,35 +77,27 @@ real-estate-ecommerce_fe/    => Frontend (repo terpisah)
 
 ## Menjalankan Secara Lokal
 
-**Prasyarat:** Go 1.21+, Node.js 18+, PostgreSQL
-
-**Backend**
+**Cara tercepat: Docker**
 
 ```bash
-# Clone dan masuk ke folder backend
-cd real-estate-ecommerce
-
-# Salin file environment dan isi variabelnya
 cp .env.example .env
-
-# Jalankan
-go run cmd/main.go
+# isi JWT_KEY dan GEMINI_API_KEY di .env
+docker compose up --build
 ```
 
-Isi `.env` minimal:
+API berjalan di `http://localhost:8080`, lengkap dengan PostgreSQL + pgvector dan data contoh.
 
+**Tanpa Docker**
+
+Prasyarat: Go 1.26+ dan PostgreSQL dengan ekstensi [pgvector](https://github.com/pgvector/pgvector).
+
+```bash
+cp .env.example .env
+# isi JWT_KEY dan GEMINI_API_KEY, lalu sesuaikan DB_*
+go run ./cmd
 ```
-DB_HOST=localhost
-DB_PORT=5432
-DB_USER=postgres
-DB_PASSWORD=yourpassword
-DB_NAME=realestate
-JWT_KEY=your-secret-key
-JWT_EXP=1440
-GEMINI_API_KEY=your-gemini-key
-APP_ENV=development
-FRONTEND_URL=http://localhost:5173
-```
+
+> **Peringatan:** `APP_ENV=development` menghapus semua tabel dan mengisi ulang data contoh setiap kali server mulai. Jangan dipakai pada database yang datanya ingin disimpan.
 
 **Frontend**
 
@@ -120,26 +114,51 @@ npm run dev
 
 ---
 
+## Test
+
+```bash
+go test ./internal/... ./pkg/...   # tanpa database
+```
+
+Test API memakai PostgreSQL sungguhan dan mengosongkan semua tabel, jadi nama databasenya wajib mengandung `_test`:
+
+```bash
+docker run -d --rm --name rumahku-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=realestate_test \
+  -p 127.0.0.1:55432:5432 pgvector/pgvector:pg16
+
+export TEST_DATABASE_URL="host=127.0.0.1 port=55432 user=postgres password=test dbname=realestate_test sslmode=disable"
+go test ./...
+```
+
+Tanpa `TEST_DATABASE_URL`, test API dilewati. Gemini selalu diganti klien tiruan, jadi test tidak memakai kuota. GitHub Actions menjalankan format, vet, test, dan build di setiap push ke `main` dan setiap pull request.
+
+---
+
 ## Endpoint API Utama
 
 | Method | Path | Keterangan | Auth |
 |---|---|---|---|
 | POST | /api/login | Login | - |
-| GET | /api/user | Daftar semua user | - |
 | POST | /api/user | Registrasi | - |
-| GET | /api/property | Daftar properti (support filter query) | - |
+| GET | /api/user | Daftar user (data publik) | - |
+| GET | /api/user/:username | Profil publik; profil lengkap hanya untuk pemilik akun | Opsional |
+| PUT | /api/user/:username | Ubah profil sendiri | User |
+| GET | /api/property | Daftar properti (mendukung satu filter) | - |
 | GET | /api/property/:id | Detail properti | - |
 | POST | /api/property | Buat listing baru | Agent |
-| PUT | /api/property/:id | Update listing | Agent (pemilik) |
+| PUT | /api/property/:id | Ubah listing | Agent (pemilik) |
 | DELETE | /api/property/:id | Hapus listing | Agent (pemilik) |
-| POST | /api/property/:id/image | Upload gambar | Agent (pemilik) |
+| POST | /api/property/:id/image | Tambah gambar (URL Cloudinary) | Agent (pemilik) |
 | POST | /api/property/:id/facility | Tambah fasilitas | Agent (pemilik) |
 | GET | /api/agent | Daftar agen | - |
 | POST | /api/agent | Daftar sebagai agen | User |
 | GET | /api/wishlist | Wishlist pengguna | User |
 | POST | /api/wishlist | Tambah ke wishlist | User |
 | POST | /api/property/:id/review | Buat ulasan | User |
-| POST | /api/ai/chat | Chat dengan asisten AI | - |
+| POST | /api/ai/chat | Chat dengan asisten AI (20 permintaan per menit per IP) | - |
+| POST | /api/ai/reindex | Perbarui pengetahuan chatbot | Owner |
+
+NIK dan email tidak pernah muncul di respons publik. Nomor HP hanya ditampilkan untuk agen.
 
 Filter yang didukung di `GET /api/property`:
 
@@ -172,6 +191,10 @@ JWT_EXP=1440
 GEMINI_API_KEY=your-key
 ```
 
+Variabel `DB_*` juga wajib diisi; lihat [.env.example](.env.example).
+
+Database yang dibuat sebelum indeks unik diubah perlu menjalankan [migration/partial-unique-indexes.sql](migration/partial-unique-indexes.sql) satu kali.
+
 Environment variable penting di Vercel:
 
 ```
@@ -184,8 +207,10 @@ VITE_CLOUDINARY_UPLOAD_PRESET=your-preset
 
 ## Kontributor
 
-1. Dimas Setiaji
-2. Frenaldy Bestabba Hasugian
+| Nama | Peran di backend |
+|---|---|
+| Frenaldy Bestabba Hasugian | Struktur proyek, model dan migrasi database, autentikasi JWT, CRUD user, agen, properti, wishlist, dan ulasan, chatbot RAG, test dan CI |
+| Dimas Setiaji | CRUD fasilitas properti, pembaruan peran agen, CORS dan persiapan deployment, data gambar contoh |
 
 ## Tantangan Selama Pengembangan
 - Bug saat deploy
