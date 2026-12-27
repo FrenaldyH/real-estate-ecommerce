@@ -1,5 +1,6 @@
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
-FROM golang:1.26-alpine AS builder
+# The patch version matters: older 1.26 releases have known holes in net/http.
+FROM golang:1.26.12-alpine AS builder
 
 WORKDIR /app
 
