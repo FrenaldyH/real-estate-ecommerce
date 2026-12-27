@@ -172,9 +172,13 @@ func TestPasswordStaysHashedAfterProfileUpdate(t *testing.T) {
 		t.Run(role, func(t *testing.T) {
 			a := newApp(t)
 			token := map[string]func(string, int) string{"user": a.user, "agent": a.agent}[role]("budi", 1)
-			p := profile("budi", 1)
-			p["password"] = "sandi-baru-123"
-			a.call("PUT", "/api/"+role+"/budi", token, p, http.StatusOK)
+			change := func(old string, want int) {
+				a.call("PUT", "/api/"+role+"/budi", token, map[string]any{"password": "sandi-baru-123", "old_password": old}, want)
+			}
+			change("", map[string]int{"user": http.StatusBadRequest, "agent": http.StatusUnprocessableEntity}[role])
+			change("salah-sandi", http.StatusBadRequest)
+			a.login("budi", password)
+			change(password, http.StatusOK)
 
 			var u model.User
 			a.db.First(&u)
@@ -190,12 +194,30 @@ func TestPasswordStaysHashedAfterProfileUpdate(t *testing.T) {
 func TestTooLongPasswordIsRejected(t *testing.T) {
 	a := newApp(t)
 	token := a.agent("budi", 1)
-	p := profile("budi", 1)
-	p["password"] = strings.Repeat("a", 80)
+	p := map[string]any{"old_password": password, "password": strings.Repeat("a", 80)}
 	a.call("PUT", "/api/agent/budi", token, p, http.StatusUnprocessableEntity)
 	p["password"] = strings.Repeat("é", 40) // 40 characters but 80 bytes
 	a.call("PUT", "/api/agent/budi", token, p, http.StatusBadRequest)
 	a.login("budi", password)
+}
+
+func TestProfileUpdateKeepsFieldsThatWereNotSent(t *testing.T) {
+	for _, role := range []string{"user", "agent"} {
+		t.Run(role, func(t *testing.T) {
+			a := newApp(t)
+			token := map[string]func(string, int) string{"user": a.user, "agent": a.agent}[role]("budi", 1)
+			a.user("siti", 2)
+			d := a.data(a.call("PUT", "/api/"+role+"/budi", token, map[string]any{"phone_number": "089999999999"}, http.StatusOK))
+			if d["phone_number"] != "089999999999" || d["email"] != "u1@example.com" || d["full_name"] != "Nama budi" {
+				t.Errorf("partial update is wrong: %v", d)
+			}
+			a.login("budi", password)
+			a.call("PUT", "/api/"+role+"/budi", token, map[string]any{"email": "u1@example.com"}, http.StatusOK)
+			if body := a.call("PUT", "/api/"+role+"/budi", token, map[string]any{"email": "u2@example.com"}, http.StatusBadRequest); !strings.Contains(body, "already") {
+				t.Errorf("a taken email needs a clear message: %s", body)
+			}
+		})
+	}
 }
 
 func TestPrivateDataIsNotPublic(t *testing.T) {

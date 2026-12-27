@@ -6,7 +6,6 @@ import (
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/dto"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/repository"
-	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/hash"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/logger"
 )
 
@@ -174,22 +173,24 @@ func (s *agentService) PutAgent(username string, req dto.UpdateAgentRequest) (*d
 		return nil, errors.New("Agent not found")
 	}
 
-	hashed, err := hash.HashPassword(req.Password)
+	userData, err := profileChanges(s.userRepo, user, req.ModifyUserRequest)
 	if err != nil {
-		return nil, errors.New("Failed hashing password")
-	}
-	userData := map[string]any{
-		"nik":          req.NIK,
-		"full_name":    req.FullName,
-		"email":        req.Email,
-		"phone_number": req.PhoneNumber,
-		"password":     hashed,
+		return nil, err
 	}
 
-	agentData := map[string]any{
-		"bio_description": req.BioDescription,
-		"agency_id":       req.AgencyID,
-		"siup4":           req.SIUP4,
+	// Only the fields that were sent change.
+	agentData := map[string]any{}
+	if req.BioDescription != nil {
+		agentData["bio_description"] = *req.BioDescription
+	}
+	if req.AgencyID != nil {
+		agentData["agency_id"] = *req.AgencyID
+	}
+	if req.SIUP4 != nil {
+		if other, _ := s.repo.FindBySIUP4(*req.SIUP4); other != nil && other.ID != agent.ID {
+			return nil, errors.New("SIUP4 has already exist")
+		}
+		agentData["siup4"] = *req.SIUP4
 	}
 
 	updatedData, err := s.repo.Update(agent.ID, agentData, userData)

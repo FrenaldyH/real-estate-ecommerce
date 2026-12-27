@@ -51,6 +51,41 @@ func userModelToPublicResponse(u *model.User) dto.PublicUserResponse {
 	return dto.PublicUserResponse{ID: u.ID, Username: u.Username, FullName: u.FullName, Role: u.Role}
 }
 
+// profileChanges checks an update and returns the columns to write.
+// Users and agents share it, so both follow the same password rule.
+func profileChanges(repo repository.UserRepository, user *model.User, req dto.ModifyUserRequest) (map[string]any, error) {
+	data := map[string]any{}
+	if req.NIK != nil {
+		if other, _ := repo.FindByNIK(*req.NIK); other != nil && other.ID != user.ID {
+			return nil, errors.New("NIK has already been registered")
+		}
+		data["nik"] = *req.NIK
+	}
+	if req.Email != nil {
+		if other, _ := repo.FindByEmail(*req.Email); other != nil && other.ID != user.ID {
+			return nil, errors.New("Email is already registered")
+		}
+		data["email"] = *req.Email
+	}
+	if req.FullName != nil {
+		data["full_name"] = *req.FullName
+	}
+	if req.PhoneNumber != nil {
+		data["phone_number"] = *req.PhoneNumber
+	}
+	if req.Password != nil {
+		if !hash.CheckPassword(user.Password, req.OldPassword) {
+			return nil, errors.New("Old password is wrong")
+		}
+		hashed, err := hash.HashPassword(*req.Password)
+		if err != nil {
+			return nil, errors.New("Failed hashing password")
+		}
+		data["password"] = hashed
+	}
+	return data, nil
+}
+
 // Method
 
 func (s *userService) CreateUser(req dto.CreateUserRequest) (*dto.UserResponse, error) {
@@ -99,33 +134,6 @@ func (s *userService) CreateUser(req dto.CreateUserRequest) (*dto.UserResponse, 
 	return userModelToUserResponse(user), nil
 }
 
-/* func (s *userService) LoginUser(req dto.LoginRequest) (*dto.LoginResponse, error) {
-	// [VALIDASI KEBERADAAN EMAIL]
-	user, _ := s.repo.FindByEmail(req.Email)
-	if user == nil {
-		logger.Log.Info("Email not found")
-		return nil, errors.New("Email or password wrong")
-	}
-
-	// [VERIFIKASI PASSWORD]
-	if !hash.CheckPassword(user.Password, req.Password) {
-		logger.Log.Info("Email or password wrong")
-		return nil, errors.New("Email or password wrong")
-	}
-
-	// [GENERATE JWT]
-	token, err := jwt.GenerateToken(user.ID, string(user.Role))
-	if err != nil {
-		logger.Log.Info("Failed generate jwt token")
-		return nil, errors.New("Token Error")
-	}
-
-	return &dto.LoginResponse{
-		Token: token,
-		User:  *userModelToUserResponse(user),
-	}, nil
-} */
-
 func (s *userService) GetUser(req dto.GetUserRequest) (*dto.UserResponse, error) {
 	// [CEK USERNAME]
 	user, _ := s.repo.FindByUsername(req.Username)
@@ -172,17 +180,9 @@ func (s *userService) PutUser(username string, req dto.ModifyUserRequest) (*dto.
 		return nil, errors.New("Username not found")
 	}
 
-	hashed, err := hash.HashPassword(req.Password)
+	data, err := profileChanges(s.repo, user, req)
 	if err != nil {
-		return nil, errors.New("Failed hashing password")
-	}
-
-	data := map[string]any{
-		"nik":          req.NIK,
-		"full_name":    req.FullName,
-		"email":        req.Email,
-		"phone_number": req.PhoneNumber,
-		"password":     hashed,
+		return nil, err
 	}
 
 	updatedData, err := s.repo.Update(user.ID, data)
