@@ -2,11 +2,15 @@ package config
 
 import (
 	"fmt"
+	"io"
+	"log"
 	"os"
+	"time"
 
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/logger"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 var DB *gorm.DB
@@ -33,9 +37,20 @@ func getDsn() string {
 	return dsn
 }
 
+// queryLogger reports slow and failing queries without their values,
+// because the values contain NIK numbers, email addresses and password hashes.
+func queryLogger(out io.Writer) gormlogger.Interface {
+	return gormlogger.New(log.New(out, "", log.LstdFlags), gormlogger.Config{
+		SlowThreshold:             200 * time.Millisecond,
+		LogLevel:                  gormlogger.Warn,
+		IgnoreRecordNotFoundError: true, // a free username is not an error
+		ParameterizedQueries:      true,
+	})
+}
+
 func connectDB() {
 	var err error
-	DB, err = gorm.Open(postgres.Open(getDsn()), &gorm.Config{})
+	DB, err = gorm.Open(postgres.Open(getDsn()), &gorm.Config{Logger: queryLogger(os.Stdout)})
 	if err != nil {
 		// Nothing works without the database, so stop here with a clear reason.
 		logger.Log.Error("Failed to connect to database", "error", err.Error())
