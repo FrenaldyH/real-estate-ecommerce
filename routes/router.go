@@ -56,7 +56,7 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 	userService := service.NewUserService(userRepo)
 	agentService := service.NewAgentService(agentRepo, userRepo)
 	authService := service.NewAuthService(userRepo)
-	propertyService := service.NewPropertyService(propertyRepo, imageRepo, facilityRepo, agentRepo)
+	propertyService := service.NewPropertyService(propertyRepo, imageRepo, facilityRepo, agentRepo, aiService.PropertyChanged)
 	wishlistService := service.NewWishlistService(wishlistRepo, userRepo)
 	reviewService := service.NewReviewService(reviewRepo, userRepo)
 

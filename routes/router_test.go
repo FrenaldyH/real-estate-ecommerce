@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/config"
@@ -30,12 +31,24 @@ import (
 const password = "rahasia-123"
 
 // fakeLLM replaces Gemini. Set err to simulate an outage or an empty quota.
+// Background index updates use it too, so the fields are guarded by a lock.
 type fakeLLM struct {
+	mu      sync.Mutex
 	err     error
+	prompt  string
 	history []gemini.ChatMessage
 }
 
+// fail makes every following call return err; nil repairs it.
+func (f *fakeLLM) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
+}
+
 func (f *fakeLLM) EmbedDocument(context.Context, string, string) ([]float32, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	v := make([]float32, 3072)
 	v[0] = 1
 	return v, f.err
@@ -45,8 +58,10 @@ func (f *fakeLLM) EmbedQuery(ctx context.Context, q string) ([]float32, error) {
 	return f.EmbedDocument(ctx, "", q)
 }
 
-func (f *fakeLLM) Generate(_ context.Context, _ string, h []gemini.ChatMessage, _ string) (string, error) {
-	f.history = h
+func (f *fakeLLM) Generate(_ context.Context, prompt string, h []gemini.ChatMessage, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.prompt, f.history = prompt, h
 	return "jawaban", f.err
 }
 
@@ -94,6 +109,7 @@ func newApp(t *testing.T) *app {
 
 	llm := &fakeLLM{}
 	ai := service.NewAIService(llm, repository.NewKnowledgeRepository(db), repository.NewPropertyRepository(db))
+	t.Cleanup(ai.Wait) // runs before the connection closes
 	return &app{t: t, db: db, llm: llm, ai: ai, r: routes.SetupRouter(db, ai)}
 }
 
@@ -546,12 +562,12 @@ func TestIndexSurvivesLLMFailure(t *testing.T) {
 	}
 	index()
 	before := count()
-	a.llm.err = errors.New("quota exceeded")
+	a.llm.fail(errors.New("quota exceeded"))
 	index()
 	if before == 0 || count() != before {
 		t.Errorf("knowledge went from %d to %d chunks", before, count())
 	}
-	a.llm.err = nil
+	a.llm.fail(nil)
 	index()
 	if count() != before {
 		t.Errorf("re-index duplicated chunks: %d to %d", before, count())
@@ -568,6 +584,49 @@ func TestCreateOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.call("GET", "/api/agent/applications", a.login("bos", password), nil, http.StatusOK)
+}
+
+// The chatbot must know about a change without a full re-index, and forget hidden listings.
+func TestChatbotFollowsPropertyChanges(t *testing.T) {
+	a := newApp(t)
+	andi := a.agent("andi", 1)
+	prop := a.property(andi)
+	// knows reports whether the text reached the model as reference material.
+	knows := func(text string) bool {
+		t.Helper()
+		a.ai.Wait()
+		a.call("POST", "/api/ai/chat", "", map[string]any{"message": "halo"}, http.StatusOK)
+		return strings.Contains(a.llm.prompt, text)
+	}
+	if !knows("Harga: Rp 500.000.000\n") {
+		t.Error("a new listing is unknown")
+	}
+	a.call("PUT", prop, andi, map[string]any{"price": 450000000}, http.StatusOK)
+	a.call("POST", prop+"/facility", andi, map[string]any{"facility_type_id": 1, "amount": 2}, http.StatusCreated)
+	if !knows("Harga: Rp 450.000.000\n") || !knows("Garasi (2)") || knows("500.000.000\n") {
+		t.Error("the changes are unknown:", a.llm.prompt)
+	}
+
+	a.call("PUT", prop, andi, map[string]any{"status": "inactive"}, http.StatusOK)
+	if knows("Rumah dua lantai") {
+		t.Error("an inactive listing is still used")
+	}
+	a.call("PUT", prop, andi, map[string]any{"status": "available"}, http.StatusOK)
+	if !knows("Rumah dua lantai") {
+		t.Error("the listing did not come back")
+	}
+	a.call("PUT", "/api/agent/andi/status", a.owner(), map[string]any{"status": "rejected"}, http.StatusOK)
+	if knows("Rumah dua lantai") {
+		t.Error("a listing of a rejected agent is still used")
+	}
+	a.call("PUT", "/api/agent/andi/status", a.owner(), map[string]any{"status": "approved"}, http.StatusOK)
+
+	a.call("DELETE", prop, andi, nil, http.StatusOK)
+	a.ai.Wait()
+	var chunks int64
+	if a.db.Model(&model.KnowledgeChunk{}).Count(&chunks); chunks != 0 {
+		t.Errorf("want no chunks after deleting the listing, got %d", chunks)
+	}
 }
 
 func TestReindexIsOwnerOnly(t *testing.T) {
@@ -643,6 +702,6 @@ func TestSampleDataNeverTouchesExistingData(t *testing.T) {
 // Gemini being down is not a bug in this server, so the status must say "try later".
 func TestChatReportsOutage(t *testing.T) {
 	a := newApp(t)
-	a.llm.err = errors.New("quota exceeded")
+	a.llm.fail(errors.New("quota exceeded"))
 	a.call("POST", "/api/ai/chat", "", map[string]any{"message": "halo"}, http.StatusServiceUnavailable)
 }

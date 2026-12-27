@@ -34,6 +34,7 @@ type propertyService struct {
 	imageRepo    repository.PropertyImageRepository
 	facilityRepo repository.PropertyFacilityRepository
 	agentRepo    repository.AgentRepository
+	changed      func(propertyID uint) // told about every change the chatbot should know
 }
 
 func NewPropertyService(
@@ -41,12 +42,14 @@ func NewPropertyService(
 	imageRepo repository.PropertyImageRepository,
 	facilityRepo repository.PropertyFacilityRepository,
 	agentRepo repository.AgentRepository,
+	changed func(propertyID uint),
 ) PropertyService {
 	return &propertyService{
 		repo:         repo,
 		imageRepo:    imageRepo,
 		facilityRepo: facilityRepo,
 		agentRepo:    agentRepo,
+		changed:      changed,
 	}
 }
 
@@ -269,6 +272,7 @@ func (s *propertyService) CreatePropertyByAgent(username string, req dto.CreateP
 		return nil, errors.New("failed to create property")
 	}
 
+	s.changed(newProperty.ID)
 	return s.GetByID(newProperty.ID)
 }
 
@@ -294,6 +298,7 @@ func (s *propertyService) UpdatePropertyByAgent(username string, propertyID uint
 		logger.Log.Error(fmt.Sprintf("Failed to update property %d: %v", propertyID, err))
 		return nil, errors.New("failed to update property")
 	}
+	s.changed(propertyID)
 
 	return s.GetByID(propertyID)
 }
@@ -316,7 +321,11 @@ func (s *propertyService) DeletePropertyByAgent(username string, propertyID uint
 	}
 
 	// [DELETE]
-	return s.repo.Delete(propertyID)
+	if err := s.repo.Delete(propertyID); err != nil {
+		return err
+	}
+	s.changed(propertyID)
+	return nil
 }
 
 func (s *propertyService) CreateImageByAgent(username string, propertyID uint, req dto.CreateImageRequest) (*dto.CreateImageResponse, error) {
@@ -406,6 +415,7 @@ func (s *propertyService) AddFacility(username string, propertyID uint, req dto.
 	if err := s.facilityRepo.Create(pf); err != nil {
 		return nil, errors.New("failed to add facility")
 	}
+	s.changed(propertyID)
 
 	pf, err = s.facilityRepo.FindByID(pf.ID)
 	if err != nil {
@@ -444,6 +454,7 @@ func (s *propertyService) UpdateFacility(username string, propertyID uint, facil
 	if err := s.facilityRepo.Update(facilityID, map[string]any{"amount": amount}); err != nil {
 		return nil, errors.New("failed to update facility")
 	}
+	s.changed(propertyID)
 
 	pf, _ = s.facilityRepo.FindByID(facilityID)
 	return &dto.PropertyFacilityResponse{
@@ -475,5 +486,9 @@ func (s *propertyService) RemoveFacility(username string, propertyID uint, facil
 		return errors.New("facility not found for this property")
 	}
 
-	return s.facilityRepo.Delete(facilityID)
+	if err := s.facilityRepo.Delete(facilityID); err != nil {
+		return err
+	}
+	s.changed(propertyID)
+	return nil
 }

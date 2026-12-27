@@ -81,6 +81,7 @@ func main() {
 	if err := serve(ctx, &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
+	aiService.Wait()
 }
 
 // runCommand handles the one-off tasks that are started by hand on the server.
