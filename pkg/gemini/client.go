@@ -2,38 +2,68 @@ package gemini
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
 
-	"github.com/google/generative-ai-go/genai"
-	"google.golang.org/api/option"
+	"google.golang.org/genai"
 )
+
+const (
+	// DefaultModel answers chat messages unless GEMINI_MODEL says otherwise.
+	DefaultModel = "gemini-3.5-flash-lite"
+	// embeddingModel returns 3072 numbers, the size of the vector column. Changing it needs a full re-index.
+	embeddingModel = "gemini-embedding-2"
+	// maxAnswerTokens keeps the cost of one public chat request bounded.
+	maxAnswerTokens = 1024
+)
+
+// ErrNoKey is returned by every call when the client was created without an API key.
+var ErrNoKey = errors.New("GEMINI_API_KEY is not set")
 
 type Client struct {
 	client *genai.Client
+	model  string
 }
 
-func NewClient(apiKey string) (*Client, error) {
-	ctx := context.Background()
-	c, err := genai.NewClient(ctx, option.WithAPIKey(apiKey))
+// NewClient builds a client. Without an API key it still works, but every call returns ErrNoKey,
+// so the rest of the API can run while the chatbot is off.
+func NewClient(ctx context.Context, apiKey, model string) (*Client, error) {
+	if model == "" {
+		model = DefaultModel
+	}
+	if apiKey == "" {
+		return &Client{model: model}, nil
+	}
+	c, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey, Backend: genai.BackendGeminiAPI})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create gemini client: %w", err)
 	}
-	return &Client{client: c}, nil
+	return &Client{client: c, model: model}, nil
 }
 
-func (c *Client) Close() {
-	c.client.Close()
+// EmbedDocument turns a knowledge chunk into a vector. The text format is the one
+// the embedding model expects for documents in a search task.
+func (c *Client) EmbedDocument(ctx context.Context, title, text string) ([]float32, error) {
+	return c.embed(ctx, fmt.Sprintf("title: %s | text: %s", title, text))
 }
 
-// Embed converts text to a 3072-dimensional vector using gemini-embedding-001 (v1beta).
-func (c *Client) Embed(ctx context.Context, text string) ([]float32, error) {
-	em := c.client.EmbeddingModel("gemini-embedding-001")
-	res, err := em.EmbedContent(ctx, genai.Text(text))
+// EmbedQuery turns a user question into a vector that matches EmbedDocument vectors.
+func (c *Client) EmbedQuery(ctx context.Context, question string) ([]float32, error) {
+	return c.embed(ctx, "task: search result | query: "+question)
+}
+
+func (c *Client) embed(ctx context.Context, text string) ([]float32, error) {
+	if c.client == nil {
+		return nil, ErrNoKey
+	}
+	res, err := c.client.Models.EmbedContent(ctx, embeddingModel, []*genai.Content{genai.NewContentFromText(text, genai.RoleUser)}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("embedding failed: %w", err)
 	}
-	return res.Embedding.Values, nil
+	if len(res.Embeddings) == 0 {
+		return nil, errors.New("embedding failed: empty response")
+	}
+	return res.Embeddings[0].Values, nil
 }
 
 // ChatMessage represents a single turn in a conversation.
@@ -44,40 +74,26 @@ type ChatMessage struct {
 
 // Generate produces a response given a system prompt, conversation history, and a new user message.
 func (c *Client) Generate(ctx context.Context, systemPrompt string, history []ChatMessage, userMessage string) (string, error) {
-	model := c.client.GenerativeModel("gemini-2.5-flash")
-	model.SystemInstruction = &genai.Content{
-		Parts: []genai.Part{genai.Text(systemPrompt)},
+	if c.client == nil {
+		return "", ErrNoKey
 	}
-
-	// Map history to Gemini's format; Gemini uses "model" instead of "assistant"
-	var geminiHistory []*genai.Content
+	var contents []*genai.Content
 	for _, h := range history {
-		role := h.Role
-		if role == "assistant" {
-			role = "model"
-		}
-		geminiHistory = append(geminiHistory, &genai.Content{
-			Role:  role,
-			Parts: []genai.Part{genai.Text(h.Content)},
-		})
+		contents = append(contents, genai.NewContentFromText(h.Content, genai.Role(h.Role)))
 	}
+	contents = append(contents, genai.NewContentFromText(userMessage, genai.RoleUser))
 
-	session := model.StartChat()
-	session.History = geminiHistory
-
-	resp, err := session.SendMessage(ctx, genai.Text(userMessage))
+	resp, err := c.client.Models.GenerateContent(ctx, c.model, contents, &genai.GenerateContentConfig{
+		SystemInstruction: genai.NewContentFromText(systemPrompt, genai.RoleUser),
+		MaxOutputTokens:   maxAnswerTokens,
+		// One question is one billed request; a cut-off answer is not continued.
+		AutomaticContinuation: genai.Ptr(false),
+	})
 	if err != nil {
 		return "", fmt.Errorf("generation failed: %w", err)
 	}
-
-	var sb strings.Builder
-	for _, cand := range resp.Candidates {
-		for _, part := range cand.Content.Parts {
-			if t, ok := part.(genai.Text); ok {
-				sb.WriteString(string(t))
-			}
-		}
+	if text := resp.Text(); text != "" {
+		return text, nil
 	}
-
-	return sb.String(), nil
+	return "", errors.New("generation failed: empty answer")
 }

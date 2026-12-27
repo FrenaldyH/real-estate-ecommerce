@@ -71,6 +71,13 @@ func TooManyRequests(c *gin.Context) {
 	})
 }
 
+func ServiceUnavailable(c *gin.Context, err string) {
+	c.JSON(http.StatusServiceUnavailable, Response{
+		Success: false,
+		Error:   err,
+	})
+}
+
 func ValidationError(c *gin.Context, err string) {
 	c.JSON(http.StatusUnprocessableEntity, Response{
 		Success: false,

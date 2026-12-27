@@ -32,10 +32,14 @@ type fakeLLM struct {
 	history []gemini.ChatMessage
 }
 
-func (f *fakeLLM) Embed(context.Context, string) ([]float32, error) {
+func (f *fakeLLM) EmbedDocument(context.Context, string, string) ([]float32, error) {
 	v := make([]float32, 3072)
 	v[0] = 1
 	return v, f.err
+}
+
+func (f *fakeLLM) EmbedQuery(ctx context.Context, q string) ([]float32, error) {
+	return f.EmbedDocument(ctx, "", q)
 }
 
 func (f *fakeLLM) Generate(_ context.Context, _ string, h []gemini.ChatMessage, _ string) (string, error) {
@@ -388,4 +392,11 @@ func TestChatLimits(t *testing.T) {
 		chat("halo", 0, http.StatusOK)
 	}
 	chat("halo", 0, http.StatusTooManyRequests)
+}
+
+// Gemini being down is not a bug in this server, so the status must say "try later".
+func TestChatReportsOutage(t *testing.T) {
+	a := newApp(t)
+	a.llm.err = errors.New("quota exceeded")
+	a.call("POST", "/api/ai/chat", "", map[string]any{"message": "halo"}, http.StatusServiceUnavailable)
 }

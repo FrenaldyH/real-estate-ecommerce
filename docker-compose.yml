@@ -1,5 +1,5 @@
 # API + PostgreSQL with pgvector, for local development.
-# JWT_KEY and GEMINI_API_KEY come from .env.
+# JWT_KEY comes from .env; without GEMINI_API_KEY the chatbot is off.
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -29,7 +29,8 @@ services:
       DB_TIMEZONE: Asia/Jakarta
       JWT_KEY: ${JWT_KEY:?isi JWT_KEY di .env}
       JWT_EXP: ${JWT_EXP:-1440}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:?isi GEMINI_API_KEY di .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       APP_ENV: ${APP_ENV:-development}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       PORT: 8080

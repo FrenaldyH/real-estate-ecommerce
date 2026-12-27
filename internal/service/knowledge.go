@@ -34,7 +34,8 @@ type AIService interface {
 
 // LLM is the part of the Gemini client this service needs; tests replace it with a fake.
 type LLM interface {
-	Embed(ctx context.Context, text string) ([]float32, error)
+	EmbedDocument(ctx context.Context, title, text string) ([]float32, error)
+	EmbedQuery(ctx context.Context, question string) ([]float32, error)
 	Generate(ctx context.Context, systemPrompt string, history []gemini.ChatMessage, userMessage string) (string, error)
 }
 
@@ -63,7 +64,7 @@ func NewAIService(
 
 func (s *aiService) Chat(ctx context.Context, req dto.ChatRequest) (*dto.ChatResponse, error) {
 	// [1] Embed user query into a 3072-dim vector
-	queryEmbedding, err := s.gemini.Embed(ctx, req.Message)
+	queryEmbedding, err := s.gemini.EmbedQuery(ctx, req.Message)
 	if err != nil {
 		logger.Log.Error("failed to embed user query", slog.String("error", err.Error()))
 		return nil, fmt.Errorf("failed to process your question")
@@ -145,7 +146,7 @@ func (s *aiService) IndexBusinessContext(ctx context.Context) error {
 // so a failing Gemini call never leaves the chatbot without knowledge.
 func (s *aiService) replaceIndex(ctx context.Context, source model.ChunkSource, chunks []model.KnowledgeChunk) error {
 	for i := range chunks {
-		embedding, err := s.gemini.Embed(ctx, chunks[i].Content)
+		embedding, err := s.gemini.EmbedDocument(ctx, chunks[i].Title, chunks[i].Content)
 		if err != nil {
 			return fmt.Errorf("failed to embed %q, keeping the old %s index: %w", chunks[i].Title, source, err)
 		}

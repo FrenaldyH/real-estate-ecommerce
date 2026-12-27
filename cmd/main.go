@@ -36,18 +36,21 @@ func main() {
 		logger.Log.Info("Seeder completed")
 	}
 
-	geminiClient, err := gemini.NewClient(os.Getenv("GEMINI_API_KEY"))
+	geminiClient, err := gemini.NewClient(context.Background(), os.Getenv("GEMINI_API_KEY"), os.Getenv("GEMINI_MODEL"))
 	if err != nil {
 		log.Fatalf("Failed to init Gemini client: %v", err)
 	}
-	defer geminiClient.Close()
 
 	aiService := service.NewAIService(
 		geminiClient,
 		repository.NewKnowledgeRepository(config.DB),
 		repository.NewPropertyRepository(config.DB),
 	)
-	go indexKnowledge(aiService)
+	if os.Getenv("GEMINI_API_KEY") == "" {
+		logger.Log.Warn("GEMINI_API_KEY is not set, the chatbot is off")
+	} else {
+		go indexKnowledge(aiService)
+	}
 
 	r := routes.SetupRouter(config.DB, aiService)
 

@@ -26,7 +26,8 @@ func (h *AIHandler) Chat(c *gin.Context) {
 
 	resp, err := h.aiService.Chat(c.Request.Context(), req)
 	if err != nil {
-		response.InternalError(c, err.Error())
+		// The usual cause is Gemini itself: no key, no quota, or an outage.
+		response.ServiceUnavailable(c, "chatbot sedang tidak tersedia, coba lagi nanti")
 		return
 	}
 
