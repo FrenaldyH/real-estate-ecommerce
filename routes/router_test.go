@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/config"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/chateval"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/dto"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/repository"
@@ -76,6 +77,9 @@ type app struct {
 	r   *gin.Engine
 }
 
+// migrate runs once per test run, because checking every table takes a while.
+var migrate sync.Once
+
 // newApp connects to TEST_DATABASE_URL, empties every table, and builds the router.
 func newApp(t *testing.T) *app {
 	t.Helper()
@@ -102,7 +106,7 @@ func newApp(t *testing.T) *app {
 		}
 	})
 	config.DB = db
-	config.MigrateDB()
+	migrate.Do(config.MigrateDB)
 	if err := db.Exec(`TRUNCATE users, agents, agencies, property_types, facility_types, properties,
 		property_images, property_facilities, reviews, wishlists, knowledge_chunks RESTART IDENTITY CASCADE`).Error; err != nil {
 		t.Fatal(err)
@@ -629,6 +633,32 @@ func TestChatbotFollowsPropertyChanges(t *testing.T) {
 	var chunks int64
 	if a.db.Model(&model.KnowledgeChunk{}).Count(&chunks); chunks != 0 {
 		t.Errorf("want no chunks after deleting the listing, got %d", chunks)
+	}
+}
+
+// The evaluation is only as good as its answer key, so every expected fact must be in the knowledge base.
+func TestEvaluationAnswerKeyMatchesTheData(t *testing.T) {
+	a := newApp(t)
+	err := errors.Join(config.SeedCatalog(a.db), config.SeedSample(a.db, ""),
+		a.ai.IndexBusinessContext(t.Context()), a.ai.IndexFAQ(t.Context()), a.ai.IndexProperties(t.Context()))
+	questions, err2 := chateval.Questions()
+	if err != nil || err2 != nil || len(questions) != 40 {
+		t.Fatal(err, err2, len(questions))
+	}
+	for _, q := range questions {
+		if q.Refuse {
+			continue
+		}
+		var texts []string
+		a.db.Model(&model.KnowledgeChunk{}).Where("title IN ?", q.Sources).Pluck("title || ' ' || content", &texts)
+		if len(texts) != len(q.Sources) || len(q.Facts) == 0 {
+			t.Errorf("%s: found %d of %d sources", q.Question, len(texts), len(q.Sources))
+		}
+		for _, fact := range q.Facts {
+			if !chateval.Contains(strings.Join(texts, " "), fact) {
+				t.Errorf("%s: %q is not in the data", q.Question, fact)
+			}
+		}
 	}
 }
 

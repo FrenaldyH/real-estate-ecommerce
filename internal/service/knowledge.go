@@ -120,7 +120,11 @@ func (s *aiService) Chat(ctx context.Context, req dto.ChatRequest) (*dto.ChatRes
 		return nil, fmt.Errorf("failed to generate answer")
 	}
 
-	return &dto.ChatResponse{Answer: answer}, nil
+	res := &dto.ChatResponse{Answer: answer}
+	for _, c := range chunks {
+		res.Sources = append(res.Sources, c.Title)
+	}
+	return res, nil
 }
 
 // ─── Indexing ────────────────────────────────────────────────────────────────

@@ -146,7 +146,7 @@ type sampleListing struct {
 }
 
 // sampleListings returns made-up properties. The chatbot evaluation asks questions about them,
-// so update testdata/chatbot-questions.json when a fact here changes.
+// so update internal/chateval/questions.json when a fact here changes.
 func sampleListings() []sampleListing {
 	return []sampleListing{
 		{0, "Rumah", []string{"1600585154340-be6161a56a0c", "1600566753190-17f0baa2a6c3", "1540518614846-7eded433c457"},

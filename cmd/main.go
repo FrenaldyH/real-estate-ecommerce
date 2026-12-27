@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -28,14 +29,16 @@ func main() {
 		logger.Log.Debug("Environment variables loaded")
 	}
 
-	if len(os.Args) > 1 {
-		runCommand(os.Args[1])
-		return
-	}
-
 	// Docker and Ctrl+C ask the program to stop with these signals.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if len(os.Args) > 1 {
+		if err := runCommand(ctx, os.Args[1], os.Args[2:]); err != nil {
+			log.Fatal("Gagal: ", err)
+		}
+		return
+	}
 
 	if os.Getenv("JWT_KEY") == "" {
 		log.Fatal("JWT_KEY is not set")
@@ -53,16 +56,7 @@ func main() {
 		}
 	}
 
-	geminiClient, err := gemini.NewClient(ctx, os.Getenv("GEMINI_API_KEY"), os.Getenv("GEMINI_MODEL"))
-	if err != nil {
-		log.Fatalf("Failed to init Gemini client: %v", err)
-	}
-
-	aiService := service.NewAIService(
-		geminiClient,
-		repository.NewKnowledgeRepository(config.DB),
-		repository.NewPropertyRepository(config.DB),
-	)
+	aiService := newAIService(ctx)
 	if os.Getenv("GEMINI_API_KEY") == "" {
 		logger.Log.Warn("GEMINI_API_KEY is not set, the chatbot is off")
 	} else {
@@ -85,16 +79,30 @@ func main() {
 }
 
 // runCommand handles the one-off tasks that are started by hand on the server.
-func runCommand(name string) {
+func runCommand(ctx context.Context, name string, args []string) error {
 	switch name {
 	case "create-owner":
 		config.InitDB()
-		if err := createOwner(config.DB); err != nil {
-			log.Fatal("Akun owner tidak dibuat: ", err)
-		}
-	default:
-		log.Fatalf("unknown command %q", name)
+		return createOwner(config.DB)
+	case "eval-chatbot":
+		config.InitDB()
+		return evalChatbot(ctx, newAIService(ctx), args)
 	}
+	return fmt.Errorf("perintah %q tidak dikenal; pilihannya: create-owner, eval-chatbot", name)
+}
+
+// newAIService builds the chatbot on the connected database.
+func newAIService(ctx context.Context) service.AIService {
+	geminiClient, err := gemini.NewClient(ctx, os.Getenv("GEMINI_API_KEY"), os.Getenv("GEMINI_MODEL"))
+	if err != nil {
+		log.Fatalf("Failed to init Gemini client: %v", err)
+	}
+
+	return service.NewAIService(
+		geminiClient,
+		repository.NewKnowledgeRepository(config.DB),
+		repository.NewPropertyRepository(config.DB),
+	)
 }
 
 // serve runs the server until ctx ends, then gives open requests 10 seconds to finish.
