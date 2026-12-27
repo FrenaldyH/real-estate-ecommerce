@@ -49,6 +49,9 @@ func agentModelToAgentResponse(u *model.Agent) *dto.AgentResponse {
 		User:                userModelToPublicResponse(&u.User),
 	}
 	res.User.PhoneNumber = u.User.PhoneNumber
+	if u.Agency != nil {
+		res.Agency = &dto.AgencyResponse{ID: u.Agency.ID, AgencyName: u.Agency.AgencyName, Address: u.Agency.Address, PhoneNumber: u.Agency.PhoneNumber}
+	}
 	return res
 }
 

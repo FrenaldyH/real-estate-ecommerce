@@ -1,8 +1,7 @@
 package repository
 
 import (
-	"errors"
-	"fmt"
+	"strings"
 
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/dto"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
@@ -16,12 +15,7 @@ type PropertyRepository interface {
 	Create(p *model.Property) error
 	FindByID(id uint) (*model.Property, error)
 	FindAll() ([]model.Property, error)
-	FindByCity(city string) ([]model.Property, error)
-	FindByProvince(province string) ([]model.Property, error)
-	FindByStatus(status model.PropertyStatus) ([]model.Property, error)
-	FindByPropertyTypeName(name string) ([]model.Property, error)
-	FindByPriceRange(min, max float64) ([]model.Property, error)
-	FindByListingType(listingType model.ListingType) ([]model.Property, error)
+	Search(f dto.PropertyFilter) ([]model.Property, int64, error)
 	Update(id uint, data *dto.UpdatePropertyRequest) error
 	Delete(id uint) error
 }
@@ -55,6 +49,8 @@ func (r *propertyRepository) Create(p *model.Property) error {
 func (r *propertyRepository) FindByID(id uint) (*model.Property, error) {
 	var p model.Property
 	err := r.baseQuery().
+		Preload("Agent.User").
+		Preload("Agent.Agency").
 		First(&p, id).Error
 	if err != nil {
 		logger.Log.Info("ID not found")
@@ -71,80 +67,61 @@ func (r *propertyRepository) FindAll() ([]model.Property, error) {
 	return ps, err
 }
 
-func (r *propertyRepository) FindByCity(city string) ([]model.Property, error) {
-	var ps []model.Property
-	err := r.baseQuery().
-		Where("properties.city = ?", city).
-		Find(&ps).Error
+// likeEscaper makes user input safe inside a LIKE pattern, so "%" matches only a percent sign.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
-	return ps, err
+// sortOrders maps the public sort names to SQL. The id at the end keeps pages stable.
+var sortOrders = map[string]string{
+	"":           "properties.is_featured DESC, properties.id DESC",
+	"newest":     "properties.id DESC",
+	"price-asc":  "properties.price ASC, properties.id DESC",
+	"price-desc": "properties.price DESC, properties.id DESC",
 }
 
-func (r *propertyRepository) FindByProvince(province string) ([]model.Property, error) {
-	var ps []model.Property
-	err := r.baseQuery().
-		Where("properties.province = ?", province).
-		Find(&ps).Error
-
-	return ps, err
-}
-
-func (r *propertyRepository) FindByImbPbb(ImbPbb string) (*model.Property, error) {
-	var p model.Property
-	err := r.baseQuery().
-		Where("imb_pbb = ?", ImbPbb).
-		Find(&p).Error
-	if err != nil {
-		logger.Log.Info("Property Not Found")
-		return nil, errors.New("Property Not Found")
+// Search combines every given filter and returns one page plus the total number of matches.
+func (r *propertyRepository) Search(f dto.PropertyFilter) ([]model.Property, int64, error) {
+	q := r.db.Model(&model.Property{}).Joins("PropertyType").Joins("Agent")
+	contains := func(column, value string) {
+		if value != "" {
+			q = q.Where(column+" ILIKE ?", "%"+likeEscaper.Replace(value)+"%")
+		}
 	}
-
-	return &p, nil
-}
-
-func (r *propertyRepository) FindByStatus(status model.PropertyStatus) ([]model.Property, error) {
-	var ps []model.Property
-	err := r.baseQuery().
-		Where("properties.status = ?", status).
-		Find(&ps).Error
-
-	return ps, err
-}
-
-func (r *propertyRepository) FindByPropertyTypeName(name string) ([]model.Property, error) {
-	var ps []model.Property
-	err := r.baseQuery().
-		Where("\"PropertyType\".name = ?", name).
-		Find(&ps).Error
-
-	if len(ps) == 0 {
-		logger.Log.Info(fmt.Sprintf("No property with type %s found", name))
-		return nil, errors.New(fmt.Sprintf("No property with listing-type %s found", name))
+	contains("properties.city", f.City)
+	contains("properties.province", f.Province)
+	if f.Type != "" {
+		q = q.Where(`"PropertyType".name = ?`, f.Type)
 	}
-
-	return ps, err
-}
-
-func (r *propertyRepository) FindByPriceRange(min float64, max float64) ([]model.Property, error) {
-	var ps []model.Property
-	err := r.baseQuery().
-		Where("properties.price BETWEEN ? AND ?", min, max).
-		Find(&ps).Error
-
-	return ps, err
-}
-
-func (r *propertyRepository) FindByListingType(listingType model.ListingType) ([]model.Property, error) {
-	var ps []model.Property
-	err := r.baseQuery().
-		Where("properties.listing_type = ?", listingType).
-		Find(&ps).Error
-
-	if len(ps) == 0 {
-		logger.Log.Info(fmt.Sprintf("No property with listing-type %s found", string(listingType)))
-		return nil, errors.New(fmt.Sprintf("No property with listing-type %s found", string(listingType)))
+	switch f.Status {
+	case "":
+		// An agent hides a listing by making it inactive.
+		q = q.Where("properties.status <> ?", model.StatusInactive)
+	case "all":
+	default:
+		q = q.Where("properties.status = ?", f.Status)
 	}
-	return ps, err
+	if f.ListingType != "" {
+		q = q.Where("properties.listing_type = ?", f.ListingType)
+	}
+	if f.Min != nil {
+		q = q.Where("properties.price >= ?", *f.Min)
+	}
+	if f.Max != nil {
+		q = q.Where("properties.price <= ?", *f.Max)
+	}
+	if f.Agent != 0 {
+		q = q.Where("properties.agent_id = ?", f.Agent)
+	}
+	q = q.Session(&gorm.Session{}) // lets Count and Find share the same conditions
+
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var ps []model.Property
+	err := q.Preload("Images").Preload("Facilities.FacilityType").
+		Order(sortOrders[f.Sort]).Offset((f.Page - 1) * f.Limit).Limit(f.Limit).
+		Find(&ps).Error
+	return ps, total, err
 }
 
 // Update writes only the fields that are set (non-nil) in data.

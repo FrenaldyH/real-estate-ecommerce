@@ -10,7 +10,15 @@ type Response struct {
 	Success bool        `json:"success"`
 	Message string      `json:"message"`
 	Data    interface{} `json:"data,omitempty"`
+	Meta    *Meta       `json:"meta,omitempty"`
 	Error   string      `json:"error,omitempty"`
+}
+
+// Meta describes one page of a list.
+type Meta struct {
+	Page  int   `json:"page"`
+	Limit int   `json:"limit"`
+	Total int64 `json:"total"`
 }
 
 func OK(c *gin.Context, message string, data interface{}) {
@@ -18,6 +26,16 @@ func OK(c *gin.Context, message string, data interface{}) {
 		Success: true,
 		Message: message,
 		Data:    data,
+	})
+}
+
+// Page sends one page of a list together with its position in the whole result.
+func Page(c *gin.Context, message string, data interface{}, meta Meta) {
+	c.JSON(http.StatusOK, Response{
+		Success: true,
+		Message: message,
+		Data:    data,
+		Meta:    &meta,
 	})
 }
 

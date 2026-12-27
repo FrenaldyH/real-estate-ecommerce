@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -253,6 +254,70 @@ func TestPropertyUpdateOnlyTouchesAllowedFields(t *testing.T) {
 	a.call("PUT", prop, "", map[string]any{"price": 1}, http.StatusUnauthorized)
 }
 
+// search returns the ids on one page and the total number of matches.
+func (a *app) search(query string) ([]int, int) {
+	a.t.Helper()
+	var res struct {
+		Data []struct{ ID int }
+		Meta struct{ Total int }
+	}
+	body := a.call("GET", "/api/property?"+query, "", nil, http.StatusOK)
+	if err := json.Unmarshal([]byte(body), &res); err != nil {
+		a.t.Fatal(err)
+	}
+	ids := []int{}
+	for _, p := range res.Data {
+		ids = append(ids, p.ID)
+	}
+	return ids, res.Meta.Total
+}
+
+func TestPropertySearch(t *testing.T) {
+	a := newApp(t)
+	andi, dewi := a.agent("andi", 1), a.agent("dewi", 2)
+	set := func(token string, changes map[string]any) {
+		a.call("PUT", a.property(token), token, changes, http.StatusOK)
+	}
+	set(andi, map[string]any{"city": "Bandung", "price": 100})                       // 1
+	set(andi, map[string]any{"city": "Bandung", "price": 300})                       // 2
+	set(dewi, map[string]any{"city": "Jakarta Barat", "price": 200})                 // 3
+	set(dewi, map[string]any{"city": "Bandung", "price": 200, "status": "sold"})     // 4
+	set(dewi, map[string]any{"city": "Bandung", "price": 200, "status": "inactive"}) // 5
+
+	for _, tc := range []struct {
+		query string
+		want  []int
+		total int
+	}{
+		{"", []int{4, 3, 2, 1}, 4},
+		{"city=bandung&min=150", []int{4, 2}, 2},
+		{"city=bandung&min=150&max=250&status=sold", []int{4}, 1},
+		{"city=jakarta", []int{3}, 1},
+		{"city=%25", []int{}, 0},
+		{"type=Rumah&listing-type=dijual&sort=price-asc", []int{1, 4, 3, 2}, 4},
+		{"type=Kastil", []int{}, 0},
+		{"agent=2&status=all", []int{5, 4, 3}, 3},
+		{"limit=3&page=2", []int{1}, 4},
+		{"limit=3&page=9", []int{}, 4},
+	} {
+		if ids, total := a.search(tc.query); !slices.Equal(ids, tc.want) || total != tc.total {
+			t.Errorf("%q: got %v of %d, want %v of %d", tc.query, ids, total, tc.want, tc.total)
+		}
+	}
+	for _, bad := range []string{"min=abc", "min=-1", "min=5&max=1", "status=gratis", "page=0", "limit=51", "sort=id"} {
+		a.call("GET", "/api/property?"+bad, "", nil, http.StatusUnprocessableEntity)
+	}
+}
+
+func TestPropertyDetailShowsAgentContact(t *testing.T) {
+	a := newApp(t)
+	d := a.data(a.call("GET", a.property(a.agent("andi", 1)), "", nil, http.StatusOK))
+	agent, ok := d["agent"].(map[string]any)
+	if !ok || agent["user"].(map[string]any)["phone_number"] != "081234567890" {
+		t.Errorf("agent contact is missing: %v", d["agent"])
+	}
+}
+
 func TestDeletePropertyImage(t *testing.T) {
 	a := newApp(t)
 	andi, dewi := a.agent("andi", 1), a.agent("dewi", 2)
@@ -286,7 +351,7 @@ func TestWishlistCanBeAddedAgain(t *testing.T) {
 	a := newApp(t)
 	a.property(a.agent("andi", 1))
 	budi := a.user("budi", 2)
-	item := map[string]any{"property_id": 1, "user_id": 2}
+	item := map[string]any{"property_id": 1}
 	a.call("POST", "/api/wishlist", budi, item, http.StatusCreated)
 	a.call("POST", "/api/wishlist", budi, item, http.StatusUnprocessableEntity)
 	a.call("DELETE", "/api/wishlist/1", budi, nil, http.StatusOK)

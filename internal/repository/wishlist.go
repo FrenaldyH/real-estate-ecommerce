@@ -33,8 +33,9 @@ func NewWishlistRepository(db *gorm.DB) WishlistRepository {
 
 func (r *wishlistRepository) baseQuery() *gorm.DB {
 	return r.db.
-		Joins("Property").             // one-to-one → Joins
-		Joins("Property.PropertyType") // nested one-to-one → Joins
+		Joins("Property").              // one-to-one → Joins
+		Joins("Property.PropertyType"). // nested one-to-one → Joins
+		Preload("Property.Images")
 }
 
 // Method

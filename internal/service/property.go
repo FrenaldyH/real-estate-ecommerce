@@ -13,16 +13,10 @@ import (
 // Interface
 
 type PropertyService interface {
-	GetAll() ([]dto.PropertyListResponse, error)
+	Search(f dto.PropertyFilter) ([]dto.PropertyListResponse, int64, error)
 	GetByID(id uint) (*dto.PropertyDetailResponse, error)
 	GetImages(id uint) ([]dto.PropertyImageResponse, error)
 	GetFacilities(id uint) ([]dto.PropertyFacilityResponse, error)
-	GetByCity(city string) ([]dto.PropertyListResponse, error)
-	GetByProvince(province string) ([]dto.PropertyListResponse, error)
-	GetByType(typeName string) ([]dto.PropertyListResponse, error)
-	GetByStatus(status string) ([]dto.PropertyListResponse, error)
-	GetByListingType(listingType string) ([]dto.PropertyListResponse, error)
-	GetByPriceRange(min, max float64) ([]dto.PropertyListResponse, error)
 	CreatePropertyByAgent(username string, req dto.CreatePropertyRequest) (*dto.PropertyDetailResponse, error)
 	UpdatePropertyByAgent(username string, propertyID uint, req dto.UpdatePropertyRequest) (*dto.PropertyDetailResponse, error)
 	DeletePropertyByAgent(username string, propertyID uint) error
@@ -60,14 +54,18 @@ func NewPropertyService(
 
 func mapToListResponse(p model.Property) dto.PropertyListResponse {
 	res := dto.PropertyListResponse{
-		ID:          p.ID,
-		AgentID:     p.AgentID,
-		Title:       p.Title,
-		Price:       p.Price,
-		City:        p.City,
-		Province:    p.Province,
-		ListingType: p.ListingType,
-		Status:      p.Status,
+		ID:           p.ID,
+		AgentID:      p.AgentID,
+		Title:        p.Title,
+		Price:        p.Price,
+		City:         p.City,
+		Province:     p.Province,
+		ListingType:  p.ListingType,
+		RentPeriod:   p.RentPeriod,
+		Status:       p.Status,
+		LandSize:     p.LandSize,
+		BuildingSize: p.BuildingSize,
+		IsFeatured:   p.IsFeatured,
 		PropertyType: dto.PropertyTypeResponse{
 			ID:   p.PropertyType.ID,
 			Name: p.PropertyType.Name,
@@ -143,6 +141,10 @@ func mapToDetailResponse(p model.Property) *dto.PropertyDetailResponse {
 	pt := dto.PropertyTypeResponse{ID: p.PropertyType.ID, Name: p.PropertyType.Name}
 	res.PropertyType = &pt
 
+	if p.Agent.User.ID != 0 {
+		res.Agent = agentModelToAgentResponse(&p.Agent)
+	}
+
 	// Images
 	for _, img := range p.Images {
 		res.Images = append(res.Images, dto.PropertyImageResponse{
@@ -170,12 +172,12 @@ func mapToDetailResponse(p model.Property) *dto.PropertyDetailResponse {
 
 // Methods
 
-func (s *propertyService) GetAll() ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindAll()
+func (s *propertyService) Search(f dto.PropertyFilter) ([]dto.PropertyListResponse, int64, error) {
+	ps, total, err := s.repo.Search(f)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return mapToListResponses(ps), nil
+	return mapToListResponses(ps), total, nil
 }
 
 func (s *propertyService) GetByID(id uint) (*dto.PropertyDetailResponse, error) {
@@ -222,62 +224,6 @@ func (s *propertyService) GetFacilities(id uint) ([]dto.PropertyFacilityResponse
 		})
 	}
 	return facilities, nil
-}
-
-func (s *propertyService) GetByCity(city string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByCity(city)
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByProvince(province string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByProvince(province)
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByType(typeName string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByPropertyTypeName(typeName)
-	if ps == nil {
-		logger.Log.Info(fmt.Sprintf("No property with type %s found", typeName))
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByStatus(status string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByStatus(model.PropertyStatus(status))
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByListingType(listingType string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByListingType(model.ListingType(listingType))
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByPriceRange(min, max float64) ([]dto.PropertyListResponse, error) {
-	if min < 0 || max < 0 {
-		return nil, errors.New("price cannot be negative")
-	}
-	if min > max {
-		return nil, errors.New("min price cannot be greater than max price")
-	}
-
-	ps, err := s.repo.FindByPriceRange(min, max)
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
 }
 
 func (s *propertyService) CreatePropertyByAgent(username string, req dto.CreatePropertyRequest) (*dto.PropertyDetailResponse, error) {

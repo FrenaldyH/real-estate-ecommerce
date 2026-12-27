@@ -49,7 +49,6 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 	propertyRepo := repository.NewPropertyRepository(db)
 	imageRepo := repository.NewPropertyImageRepository(db)
 	facilityRepo := repository.NewPropertyFacilityRepository(db)
-	facilityTypeRepo := repository.NewFacilityTypeRepository(db)
 	wishlistRepo := repository.NewWishlistRepository(db)
 	reviewRepo := repository.NewReviewRepository(db)
 
@@ -72,23 +71,23 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 
 	api := r.Group("/api")
 
-	// [FACILITY TYPE - public]
-	api.GET("/facility-type", func(c *gin.Context) {
-		types, err := facilityTypeRepo.FindAll()
-		if err != nil {
-			response.InternalError(c, err.Error())
-			return
+	// [LOOKUP LISTS FOR FORMS - public]
+	type option struct {
+		ID   uint   `json:"id"`
+		Name string `json:"name"`
+	}
+	options := func(m any) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			res := []option{}
+			if err := db.Model(m).Order("id").Find(&res).Error; err != nil {
+				response.InternalError(c, "failed to fetch the list")
+				return
+			}
+			response.OK(c, "OK", res)
 		}
-		type ft struct {
-			ID   uint   `json:"id"`
-			Name string `json:"name"`
-		}
-		var res []ft
-		for _, t := range types {
-			res = append(res, ft{ID: t.ID, Name: t.Name})
-		}
-		response.OK(c, "Facility types fetched", res)
-	})
+	}
+	api.GET("/facility-type", options(&model.FacilityType{}))
+	api.GET("/property-type", options(&model.PropertyType{}))
 
 	// AI
 	ai := api.Group("/ai")
@@ -122,13 +121,6 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 
 	property := api.Group("/property")
 	{
-		// GET /api/property          → semua property
-		// GET /api/property?city=    → filter by city
-		// GET /api/property?province → filter by province
-		// GET /api/property?type=    → filter by property type name
-		// GET /api/property?status=  → filter by status
-		// GET /api/property?listing-type= → filter by listing type
-		// GET /api/property?min=&max=     → filter by price range
 		property.GET("", propertyHandler.GetAll)
 		property.GET("/:id", propertyHandler.GetByID)
 		property.GET("/:id/images", propertyHandler.GetImages)

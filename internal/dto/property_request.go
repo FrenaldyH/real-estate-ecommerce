@@ -2,6 +2,21 @@ package dto
 
 import "github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
 
+// PropertyFilter holds the query parameters of GET /api/property. All of them can be combined.
+type PropertyFilter struct {
+	City        string   `form:"city"         binding:"max=100"`
+	Province    string   `form:"province"     binding:"max=100"`
+	Type        string   `form:"type"         binding:"max=50"`
+	Status      string   `form:"status"       binding:"omitempty,oneof=available sold rented inactive all"`
+	ListingType string   `form:"listing-type" binding:"omitempty,oneof=dijual disewa"`
+	Min         *float64 `form:"min"          binding:"omitempty,gte=0"`
+	Max         *float64 `form:"max"          binding:"omitempty,gte=0"`
+	Agent       uint     `form:"agent"`
+	Sort        string   `form:"sort"         binding:"omitempty,oneof=newest price-asc price-desc"`
+	Page        int      `form:"page,default=1"   binding:"min=1,max=10000"`
+	Limit       int      `form:"limit,default=12" binding:"min=1,max=50"`
+}
+
 type CreatePropertyRequest struct {
 	PropertyTypeID uint    `json:"property_type_id" binding:"required"`
 	AgentID        uint    `json:"agent_id" binding:"omitempty"`
