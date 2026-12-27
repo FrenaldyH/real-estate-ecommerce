@@ -10,9 +10,10 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 )
 
+// Claims holds only the identity. The role is read from the database on every request,
+// so a change of role works at once.
 type Claims struct {
 	Username string `json:"username"`
-	Role     string `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -31,7 +32,7 @@ func secretKey() ([]byte, error) {
 	return []byte(key), nil
 }
 
-func GenerateToken(username string, role string) (string, error) {
+func GenerateToken(username string) (string, error) {
 	// JWT_EXP is in minutes.
 	duration, _ := strconv.Atoi(os.Getenv("JWT_EXP"))
 	if duration == 0 {
@@ -43,7 +44,6 @@ func GenerateToken(username string, role string) (string, error) {
 
 	claims := Claims{
 		Username: username,
-		Role:     role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(expDuration)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),

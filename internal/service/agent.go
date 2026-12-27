@@ -13,10 +13,12 @@ import (
 
 type AgentService interface {
 	CreateAgent(username string, req dto.CreateAgentRequest) (*dto.AgentResponse, error)
-	GetAgent(req dto.GetAgentRequest) (*dto.AgentResponse, error)
+	GetAgent(req dto.GetAgentRequest, viewer string) (*dto.AgentResponse, error)
 	TopAgent(req dto.GetTopAgentRequest) ([]dto.AgentResponse, error)
 	PutAgent(username string, req dto.UpdateAgentRequest) (*dto.UpdateAgentResponse, error)
 	GetAgents() ([]dto.AgentResponse, error)
+	GetApplications() ([]dto.AgentResponse, error)
+	SetStatus(username string, status model.AgentStatus) error
 	DeleteAgent(username string) error
 }
 
@@ -44,6 +46,7 @@ func agentModelToAgentResponse(u *model.Agent) *dto.AgentResponse {
 		AgencyID:            u.AgencyID,
 		SIUP4:               u.SIUP4,
 		TotalPropertiesSold: u.TotalPropertiesSold,
+		Status:              u.Status,
 		CreatedAt:           u.CreatedAt,
 		User:                userModelToPublicResponse(&u.User),
 	}
@@ -54,8 +57,18 @@ func agentModelToAgentResponse(u *model.Agent) *dto.AgentResponse {
 	return res
 }
 
+// agentModelsToResponses always returns a list, so an empty result becomes [] in JSON.
+func agentModelsToResponses(agents []model.Agent) []dto.AgentResponse {
+	res := []dto.AgentResponse{}
+	for _, a := range agents {
+		res = append(res, *agentModelToAgentResponse(&a))
+	}
+	return res
+}
+
 // Method
 
+// CreateAgent stores an application. The agent role comes later, when the owner approves it.
 func (s *agentService) CreateAgent(username string, req dto.CreateAgentRequest) (*dto.AgentResponse, error) {
 	// [CEK USERNAME]
 	user, _ := s.userRepo.FindByUsername(username)
@@ -63,37 +76,36 @@ func (s *agentService) CreateAgent(username string, req dto.CreateAgentRequest) 
 		logger.Log.Info("Username not found")
 		return nil, errors.New("Username not found")
 	}
+	if user.Role == model.RoleOwner {
+		return nil, errors.New("The owner cannot become an agent")
+	}
+
+	// [CEK ID] Only a rejected user may apply again; the old row is reused.
+	agent, _ := s.repo.FindByUserID(user.ID)
+	if agent != nil && agent.Status != model.AgentRejected {
+		logger.Log.Info("user has already an agent")
+		return nil, errors.New("user has already an agent")
+	}
+	if agent == nil {
+		agent = &model.Agent{UserID: user.ID}
+	}
 
 	// [CEK SIUP4 DUPLIKAT]
 	if req.SIUP4 != nil {
-		if existSIUP4, _ := s.repo.FindBySIUP4(*req.SIUP4); existSIUP4 != nil {
+		if existSIUP4, _ := s.repo.FindBySIUP4(*req.SIUP4); existSIUP4 != nil && existSIUP4.ID != agent.ID {
 			logger.Log.Info("SIUP4 has already exist")
 			return nil, errors.New("SIUP4 has already exist")
 		}
 	}
 
-	// [CEK ID]
-	existAgent, _ := s.repo.FindByUserID(user.ID)
-	if existAgent != nil {
-		logger.Log.Info("user has already an agent")
-		return nil, errors.New("user has already an agent")
-	}
+	agent.BioDescription = req.BioDescription
+	agent.AgencyID = req.AgencyID
+	agent.SIUP4 = req.SIUP4
+	agent.Status = model.AgentPending
 
-	agent := &model.Agent{
-		UserID:         user.ID,
-		BioDescription: req.BioDescription,
-		AgencyID:       req.AgencyID,
-		SIUP4:          req.SIUP4,
-	}
-
-	if err := s.repo.Create(agent); err != nil {
+	if err := s.repo.Save(agent); err != nil {
 		logger.Log.Error("Failed to create agent")
 		return nil, errors.New("Failed to create agent")
-	}
-
-	if _, err := s.userRepo.Update(user.ID, map[string]any{"role": model.RoleAgent}); err != nil {
-		logger.Log.Error("Failed to update user role to agent")
-		return nil, errors.New("Failed to update user role to agent")
 	}
 
 	agentFull, err := s.repo.FindByID(agent.ID)
@@ -105,7 +117,8 @@ func (s *agentService) CreateAgent(username string, req dto.CreateAgentRequest) 
 	return agentModelToAgentResponse(agentFull), nil
 }
 
-func (s *agentService) GetAgent(req dto.GetAgentRequest) (*dto.AgentResponse, error) {
+// GetAgent returns a public agent. An undecided or rejected application is shown only to its applicant.
+func (s *agentService) GetAgent(req dto.GetAgentRequest, viewer string) (*dto.AgentResponse, error) {
 	// [CEK USERNAME]
 	user, _ := s.userRepo.FindByUsername(req.Username)
 	if user == nil {
@@ -115,7 +128,7 @@ func (s *agentService) GetAgent(req dto.GetAgentRequest) (*dto.AgentResponse, er
 
 	// [CEK AGENT]
 	agent, _ := s.repo.FindByUserID(user.ID)
-	if agent == nil {
+	if agent == nil || (agent.Status != model.AgentApproved && viewer != user.Username) {
 		logger.Log.Info("User is not agent")
 		return nil, errors.New("User is not agent")
 	}
@@ -124,38 +137,32 @@ func (s *agentService) GetAgent(req dto.GetAgentRequest) (*dto.AgentResponse, er
 }
 
 func (s *agentService) GetAgents() ([]dto.AgentResponse, error) {
-	agents, _ := s.repo.FindAll()
-	if len(agents) == 0 {
-		logger.Log.Info("No agent found")
-		return nil, errors.New("No agent found")
-	}
-
-	var res []dto.AgentResponse
-	for _, a := range agents {
-		res = append(res, *agentModelToAgentResponse(&a))
-	}
-
-	return res, nil
+	agents, err := s.repo.FindApproved(-1)
+	return agentModelsToResponses(agents), err
 }
 
 func (s *agentService) TopAgent(req dto.GetTopAgentRequest) ([]dto.AgentResponse, error) {
-	agents, err := s.repo.FindByTotalPropertiesSold(int(req.Limit))
-	if err != nil {
-		logger.Log.Info("Failed to fetch agents data")
-		return nil, errors.New("Failed to fetch agents data")
-	}
+	agents, err := s.repo.FindApproved(int(req.Limit))
+	return agentModelsToResponses(agents), err
+}
 
-	if len(agents) == 0 {
-		logger.Log.Info("No agent found")
-		return nil, errors.New("No agent found")
-	}
+// GetApplications lists agents of every status for the owner.
+func (s *agentService) GetApplications() ([]dto.AgentResponse, error) {
+	agents, err := s.repo.FindApplications()
+	return agentModelsToResponses(agents), err
+}
 
-	var res []dto.AgentResponse
-	for _, a := range agents {
-		res = append(res, *agentModelToAgentResponse(&a))
+// SetStatus approves or rejects an agent. Rejecting an approved agent also takes the role away.
+func (s *agentService) SetStatus(username string, status model.AgentStatus) error {
+	user, _ := s.userRepo.FindByUsername(username)
+	if user == nil {
+		return errors.New("Username not found")
 	}
-
-	return res, nil
+	agent, _ := s.repo.FindByUserID(user.ID)
+	if agent == nil {
+		return errors.New("Agent not found")
+	}
+	return s.repo.SetStatus(agent, status)
 }
 
 func (s *agentService) PutAgent(username string, req dto.UpdateAgentRequest) (*dto.UpdateAgentResponse, error) {

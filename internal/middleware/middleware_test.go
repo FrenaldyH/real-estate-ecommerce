@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	gojwt "github.com/golang-jwt/jwt/v4"
+	"gorm.io/gorm"
 
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/jwt"
@@ -29,7 +31,7 @@ func serve(h []gin.HandlerFunc, header, ip string) int {
 // sign builds a token with a chosen method, key and expiry.
 func sign(t *testing.T, m gojwt.SigningMethod, key any, exp time.Duration) string {
 	t.Helper()
-	s, err := gojwt.NewWithClaims(m, jwt.Claims{Username: "budi", Role: "owner", RegisteredClaims: gojwt.RegisteredClaims{
+	s, err := gojwt.NewWithClaims(m, jwt.Claims{Username: "budi", RegisteredClaims: gojwt.RegisteredClaims{
 		ExpiresAt: gojwt.NewNumericDate(time.Now().Add(exp)),
 	}}).SignedString(key)
 	if err != nil {
@@ -60,7 +62,7 @@ func TestAuthRejectsBadTokens(t *testing.T) {
 
 func TestMissingKeyNeverAcceptsTokens(t *testing.T) {
 	t.Setenv("JWT_KEY", "")
-	if _, err := jwt.GenerateToken("budi", "user"); err == nil {
+	if _, err := jwt.GenerateToken("budi"); err == nil {
 		t.Error("a token was signed without a key")
 	}
 	if got := serve([]gin.HandlerFunc{Auth()}, "Bearer "+sign(t, gojwt.SigningMethodHS256, []byte(""), time.Hour), "1.1.1.1"); got != http.StatusUnauthorized {
@@ -69,17 +71,20 @@ func TestMissingKeyNeverAcceptsTokens(t *testing.T) {
 }
 
 func TestRequireRole(t *testing.T) {
-	as := func(role string) gin.HandlerFunc {
-		return func(c *gin.Context) { c.Set("role", role) }
+	check := func(role model.UserRole, err error) int {
+		find := func(string) (*model.User, error) { return &model.User{Role: role}, err }
+		return serve([]gin.HandlerFunc{RequireRole(model.RoleOwner, find)}, "", "1.1.1.1")
 	}
-	owner := RequireRole(model.RoleOwner)
-	for role, want := range map[string]int{"owner": http.StatusOK, "agent": http.StatusForbidden, "user": http.StatusForbidden} {
-		if got := serve([]gin.HandlerFunc{as(role), owner}, "", "1.1.1.1"); got != want {
+	for role, want := range map[model.UserRole]int{"owner": http.StatusOK, "agent": http.StatusForbidden, "user": http.StatusForbidden} {
+		if got := check(role, nil); got != want {
 			t.Errorf("%s: got %d, want %d", role, got, want)
 		}
 	}
-	if got := serve([]gin.HandlerFunc{owner}, "", "1.1.1.1"); got != http.StatusUnauthorized {
-		t.Errorf("no role: got %d", got)
+	if got := check("owner", gorm.ErrRecordNotFound); got != http.StatusUnauthorized {
+		t.Errorf("deleted account: got %d", got)
+	}
+	if got := check("owner", errors.New("connection lost")); got != http.StatusInternalServerError {
+		t.Errorf("database error: got %d", got)
 	}
 }
 

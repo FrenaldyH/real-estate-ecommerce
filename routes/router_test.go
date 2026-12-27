@@ -18,6 +18,7 @@ import (
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/repository"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/service"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/gemini"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/jwt"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/routes"
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/postgres"
@@ -148,11 +149,27 @@ func (a *app) user(username string, n int) string {
 	return a.login(username, password)
 }
 
-// agent registers an account, makes it an agent, and returns a token with the agent role.
+// owner returns a token of the site owner. Its high ID leaves the numbering of other users alone.
+func (a *app) owner() string {
+	a.t.Helper()
+	a.db.FirstOrCreate(&model.User{
+		ID: 9000, NIK: "3578000000009000", Username: "pemilik", FullName: "Pemilik", Email: "u9000@example.com",
+		PhoneNumber: "081234567890", Password: "x", Role: model.RoleOwner,
+	}, 9000)
+	token, err := jwt.GenerateToken("pemilik")
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return token
+}
+
+// agent registers an account, gets it approved as an agent, and returns its token.
 func (a *app) agent(username string, n int) string {
 	a.t.Helper()
-	a.call("POST", "/api/agent", a.user(username, n), map[string]any{}, http.StatusCreated)
-	return a.login(username, password)
+	token := a.user(username, n)
+	a.call("POST", "/api/agent", token, map[string]any{}, http.StatusCreated)
+	a.call("PUT", "/api/agent/"+username+"/status", a.owner(), map[string]any{"status": "approved"}, http.StatusOK)
+	return token
 }
 
 // property creates a listing and returns its API path.
@@ -220,20 +237,83 @@ func TestProfileUpdateKeepsFieldsThatWereNotSent(t *testing.T) {
 	}
 }
 
+func TestAgentNeedsApproval(t *testing.T) {
+	a := newApp(t)
+	owner, andi, budi := a.owner(), a.user("andi", 1), a.user("budi", 2)
+	decide := func(token, status string, want int) {
+		t.Helper()
+		a.call("PUT", "/api/agent/andi/status", token, map[string]any{"status": status}, want)
+	}
+	listing := map[string]any{} // empty on purpose: 403 comes before validation
+	a.call("POST", "/api/agent", andi, map[string]any{"siup4": "SIUP-001"}, http.StatusCreated)
+	a.call("POST", "/api/agent", andi, map[string]any{}, http.StatusBadRequest)
+	a.call("POST", "/api/agent", owner, map[string]any{}, http.StatusBadRequest)
+
+	// A pending application is visible only to the applicant and the owner.
+	a.call("POST", "/api/property", andi, listing, http.StatusForbidden)
+	a.call("GET", "/api/agent/andi", "", nil, http.StatusNotFound)
+	a.call("GET", "/api/agent/andi", budi, nil, http.StatusNotFound)
+	if d := a.data(a.call("GET", "/api/agent/andi", andi, nil, http.StatusOK)); d["status"] != "pending" {
+		t.Errorf("want pending, got %v", d["status"])
+	}
+	if body := a.call("GET", "/api/agent", "", nil, http.StatusOK); strings.Contains(body, "andi") {
+		t.Errorf("a pending agent is listed: %s", body)
+	}
+	a.call("GET", "/api/agent/applications", budi, nil, http.StatusForbidden)
+	if body := a.call("GET", "/api/agent/applications", owner, nil, http.StatusOK); !strings.Contains(body, "SIUP-001") {
+		t.Errorf("the application is missing: %s", body)
+	}
+
+	decide("", "approved", http.StatusUnauthorized)
+	decide(andi, "approved", http.StatusForbidden)
+	decide(owner, "pending", http.StatusUnprocessableEntity)
+
+	// A rejected user may apply again.
+	decide(owner, "rejected", http.StatusOK)
+	a.call("POST", "/api/agent", andi, map[string]any{"siup4": "SIUP-001"}, http.StatusCreated)
+
+	// Approval works at once, with the token from before.
+	decide(owner, "approved", http.StatusOK)
+	prop := a.property(andi)
+	if ids, _ := a.search(""); len(ids) != 1 {
+		t.Errorf("want 1 listing, got %v", ids)
+	}
+
+	// So does taking the role away; the listings disappear with it.
+	decide(owner, "rejected", http.StatusOK)
+	a.call("POST", "/api/property", andi, listing, http.StatusForbidden)
+	a.call("GET", prop, "", nil, http.StatusNotFound)
+	if ids, _ := a.search("status=all"); len(ids) != 0 {
+		t.Errorf("listings of a rejected agent are visible: %v", ids)
+	}
+	a.call("PUT", "/api/agent/budi/status", owner, map[string]any{"status": "approved"}, http.StatusBadRequest)
+}
+
+func TestDeletedAccountLosesItsRole(t *testing.T) {
+	a := newApp(t)
+	andi := a.agent("andi", 1)
+	a.property(andi)
+	a.call("DELETE", "/api/user", andi, nil, http.StatusOK)
+	a.call("POST", "/api/property", andi, map[string]any{}, http.StatusUnauthorized)
+	if ids, _ := a.search("status=all"); len(ids) != 0 {
+		t.Errorf("listings of a deleted account are visible: %v", ids)
+	}
+}
+
 func TestPrivateDataIsNotPublic(t *testing.T) {
 	a := newApp(t)
 	agent, reviewer := a.agent("andi", 1), a.user("budi", 2)
 	prop := a.property(agent)
 	a.call("POST", prop+"/review", reviewer, map[string]any{"rating": 5}, http.StatusCreated)
 
+	guest := a.user("tamu", 3)
 	for _, path := range []string{"/api/user", "/api/user/budi", "/api/user/andi", "/api/agent", "/api/agent/top", "/api/agent/andi", prop, prop + "/review"} {
-		for name, token := range map[string]string{"anonymous": "", "other user": a.user("tamu"+fmt.Sprint(len(path)), 100+len(path))} {
+		for name, token := range map[string]string{"anonymous": "", "other user": guest} {
 			body := a.call("GET", path, token, nil, http.StatusOK)
 			if strings.Contains(body, "357800000000") || strings.Contains(body, "@example.com") {
 				t.Errorf("%s leaks private data to %s: %s", path, name, body)
 			}
 		}
-		a.db.Exec("DELETE FROM users WHERE username LIKE 'tamu%'")
 	}
 	if d := a.data(a.call("GET", "/api/user/budi", reviewer, nil, http.StatusOK)); d["email"] != "u2@example.com" {
 		t.Errorf("owner must still see the full profile, got %v", d)
@@ -371,13 +451,23 @@ func TestReviewUpdate(t *testing.T) {
 
 func TestWishlistCanBeAddedAgain(t *testing.T) {
 	a := newApp(t)
-	a.property(a.agent("andi", 1))
+	andi := a.agent("andi", 1)
+	prop := a.property(andi)
 	budi := a.user("budi", 2)
 	item := map[string]any{"property_id": 1}
 	a.call("POST", "/api/wishlist", budi, item, http.StatusCreated)
 	a.call("POST", "/api/wishlist", budi, item, http.StatusUnprocessableEntity)
 	a.call("DELETE", "/api/wishlist/1", budi, nil, http.StatusOK)
 	a.call("POST", "/api/wishlist", budi, item, http.StatusCreated)
+
+	// A deleted listing leaves the wishlist instead of becoming an empty card.
+	if body := a.call("GET", "/api/wishlist", budi, nil, http.StatusOK); !strings.Contains(body, "Rumah dua lantai") {
+		t.Errorf("the wishlist is empty: %s", body)
+	}
+	a.call("DELETE", prop, andi, nil, http.StatusOK)
+	if body := a.call("GET", "/api/wishlist", budi, nil, http.StatusOK); !strings.Contains(body, `"data":[]`) {
+		t.Errorf("a deleted listing is still in the wishlist: %s", body)
+	}
 }
 
 func TestCatalogRepositoriesUpdateTheirOwnTable(t *testing.T) {
@@ -453,11 +543,9 @@ func TestIndexSurvivesLLMFailure(t *testing.T) {
 
 func TestReindexIsOwnerOnly(t *testing.T) {
 	a := newApp(t)
-	budi := a.user("budi", 1)
 	a.call("POST", "/api/ai/reindex", "", nil, http.StatusUnauthorized)
-	a.call("POST", "/api/ai/reindex", budi, nil, http.StatusForbidden)
-	a.db.Exec("UPDATE users SET role = 'owner'")
-	a.call("POST", "/api/ai/reindex", a.login("budi", password), nil, http.StatusOK)
+	a.call("POST", "/api/ai/reindex", a.user("budi", 1), nil, http.StatusForbidden)
+	a.call("POST", "/api/ai/reindex", a.owner(), nil, http.StatusOK)
 }
 
 func TestChatLimits(t *testing.T) {

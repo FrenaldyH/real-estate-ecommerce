@@ -40,7 +40,6 @@ func Auth() gin.HandlerFunc {
 
 		// Simpan ke context → dipakai handler
 		c.Set("username", claims.Username)
-		c.Set("role", claims.Role)
 
 		logger.Log.Debug("User authenticated: " + claims.Username)
 		c.Next()
@@ -53,7 +52,6 @@ func OptionalAuth() gin.HandlerFunc {
 		if token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer "); ok {
 			if claims, err := jwt.ValidateToken(token); err == nil {
 				c.Set("username", claims.Username)
-				c.Set("role", claims.Role)
 			}
 		}
 		c.Next()

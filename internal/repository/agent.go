@@ -7,16 +7,18 @@ import (
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/logger"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Interface
 
 type AgentRepository interface {
-	Create(agent *model.Agent) error
 	FindByID(id uint) (*model.Agent, error)
 	FindByUserID(userID uint) (*model.Agent, error)
-	FindAll() ([]model.Agent, error)
-	FindByTotalPropertiesSold(limit int) ([]model.Agent, error)
+	FindApproved(limit int) ([]model.Agent, error)
+	FindApplications() ([]model.Agent, error)
+	Save(agent *model.Agent) error
+	SetStatus(agent *model.Agent, status model.AgentStatus) error
 	FindBySIUP4(siup4 string) (*model.Agent, error)
 	FindAgentIDByUsername(username string) (uint, error)
 	Update(id uint, agentData map[string]any, userData map[string]any) (*model.Agent, error)
@@ -42,10 +44,6 @@ func (r *agentRepository) baseQuery() *gorm.DB {
 }
 
 // Method
-
-func (r *agentRepository) Create(agent *model.Agent) error {
-	return r.db.Create(agent).Error
-}
 
 func (r *agentRepository) FindByID(id uint) (*model.Agent, error) {
 	var agent model.Agent
@@ -85,21 +83,44 @@ func (r *agentRepository) FindBySIUP4(siup4 string) (*model.Agent, error) {
 	return &agent, err
 }
 
-func (r *agentRepository) FindAll() ([]model.Agent, error) {
+// FindApproved lists the public agents, best sellers first. A limit of -1 returns all of them.
+func (r *agentRepository) FindApproved(limit int) ([]model.Agent, error) {
 	var agents []model.Agent
 	err := r.baseQuery().
+		Where("agents.status = ?", model.AgentApproved).
+		Order("agents.total_properties_sold DESC, agents.id").
+		Limit(limit).
 		Find(&agents).Error
 	return agents, err
 }
 
-func (r *agentRepository) FindByTotalPropertiesSold(limit int) ([]model.Agent, error) {
+// FindApplications lists every agent for the owner, with undecided applications first.
+func (r *agentRepository) FindApplications() ([]model.Agent, error) {
 	var agents []model.Agent
 	err := r.baseQuery().
-		Order("total_properties_sold DESC").
-		Limit(limit).
+		Order(clause.Expr{SQL: "agents.status = ? DESC, agents.id DESC", Vars: []any{model.AgentPending}}).
 		Find(&agents).Error
-
 	return agents, err
+}
+
+// Save writes every column of the agent itself, but not its user or agency.
+func (r *agentRepository) Save(agent *model.Agent) error {
+	return r.db.Omit(clause.Associations).Save(agent).Error
+}
+
+// SetStatus stores the decision and gives or takes the agent role in one transaction,
+// so the two can never disagree.
+func (r *agentRepository) SetStatus(agent *model.Agent, status model.AgentStatus) error {
+	role := model.RoleUser
+	if status == model.AgentApproved {
+		role = model.RoleAgent
+	}
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.Agent{}).Where("id = ?", agent.ID).Update("status", status).Error; err != nil {
+			return err
+		}
+		return tx.Model(&model.User{}).Where("id = ?", agent.UserID).Update("role", role).Error
+	})
 }
 
 func (r *agentRepository) Update(id uint, agentData map[string]any, userData map[string]any) (*model.Agent, error) {

@@ -69,6 +69,11 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 	reviewHandler := handler.NewReviewHandler(reviewService)
 	knowledgeHandler := handler.NewAIHandler(aiService)
 
+	// requireRole checks the role stored in the database, not one copied into the token.
+	requireRole := func(want model.UserRole) gin.HandlerFunc {
+		return middleware.RequireRole(want, userRepo.FindByUsername)
+	}
+
 	api := r.Group("/api")
 
 	// [LOOKUP LISTS FOR FORMS - public]
@@ -94,7 +99,7 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 	{
 		// Public and paid per call, so limit both the rate and the body size.
 		ai.POST("/chat", middleware.RateLimit(20), middleware.MaxBody(128<<10), knowledgeHandler.Chat)
-		ai.POST("/reindex", middleware.Auth(), middleware.RequireRole(model.RoleOwner), knowledgeHandler.ReIndex)
+		ai.POST("/reindex", middleware.Auth(), requireRole(model.RoleOwner), knowledgeHandler.ReIndex)
 	}
 
 	// [PUBLIK]
@@ -114,9 +119,11 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 		agent.GET("", agentHandler.GetAllAgent)
 		agent.POST("", middleware.Auth(), agentHandler.RegisterAgent)
 		agent.GET("/top", agentHandler.GetTopAgents)
-		agent.DELETE("", middleware.Auth(), middleware.RequireRole(model.RoleAgent), agentHandler.DeleteAgent)
-		agent.GET("/:username", agentHandler.GetAgentByUsername)
-		agent.PUT("/:username", middleware.Auth(), middleware.RequireRole(model.RoleAgent), agentHandler.UpdateAgent)
+		agent.GET("/applications", middleware.Auth(), requireRole(model.RoleOwner), agentHandler.GetApplications)
+		agent.PUT("/:username/status", middleware.Auth(), requireRole(model.RoleOwner), agentHandler.SetStatus)
+		agent.DELETE("", middleware.Auth(), agentHandler.DeleteAgent) // also withdraws an application
+		agent.GET("/:username", middleware.OptionalAuth(), agentHandler.GetAgentByUsername)
+		agent.PUT("/:username", middleware.Auth(), requireRole(model.RoleAgent), agentHandler.UpdateAgent)
 	}
 
 	property := api.Group("/property")
@@ -128,7 +135,7 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 		property.GET("/:id/review", reviewHandler.GetReviews)
 		property.POST("/:id/review", middleware.Auth(), reviewHandler.CreateReview)
 
-		protectedProperty := property.Group("").Use(middleware.Auth(), middleware.RequireRole(model.RoleAgent))
+		protectedProperty := property.Group("").Use(middleware.Auth(), requireRole(model.RoleAgent))
 		{
 			protectedProperty.POST("", propertyHandler.PostProperty)
 			protectedProperty.PUT("/:id", propertyHandler.PutProperty)

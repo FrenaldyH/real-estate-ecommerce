@@ -56,10 +56,14 @@ func (r *wishlistRepository) FindByID(id uint) (*model.Wishlist, error) {
 	return &w, err
 }
 
+// FindByUserID leaves out properties that were deleted or whose agent is not approved.
 func (r *wishlistRepository) FindByUserID(userID uint) ([]model.Wishlist, error) {
 	var ws []model.Wishlist
 	err := r.baseQuery().
+		Joins("Property.Agent").
+		Where(`"Property".id IS NOT NULL AND "Property__Agent".status = ?`, model.AgentApproved).
 		Where("wishlists.user_id = ?", userID).
+		Order("wishlists.id DESC").
 		Find(&ws).Error
 	if err != nil {
 		logger.Log.Info("User ID not found")

@@ -32,10 +32,14 @@ func NewPropertyRepository(db *gorm.DB) PropertyRepository {
 
 // Helper
 
+// fromApprovedAgent hides listings of agents who were deleted or lost their approval.
+const fromApprovedAgent = `"Agent".status = ?`
+
 func (r *propertyRepository) baseQuery() *gorm.DB {
 	return r.db.
-		Joins("PropertyType").             // one-to-one → Joins
-		Joins("Agent").                    // one-to-one → Joins
+		Joins("PropertyType"). // one-to-one → Joins
+		Joins("Agent").        // one-to-one → Joins
+		Where(fromApprovedAgent, model.AgentApproved).
 		Preload("Images").                 // one-to-many → Preload
 		Preload("Facilities.FacilityType") // one-to-many → Preload
 }
@@ -80,7 +84,8 @@ var sortOrders = map[string]string{
 
 // Search combines every given filter and returns one page plus the total number of matches.
 func (r *propertyRepository) Search(f dto.PropertyFilter) ([]model.Property, int64, error) {
-	q := r.db.Model(&model.Property{}).Joins("PropertyType").Joins("Agent")
+	q := r.db.Model(&model.Property{}).Joins("PropertyType").Joins("Agent").
+		Where(fromApprovedAgent, model.AgentApproved)
 	contains := func(column, value string) {
 		if value != "" {
 			q = q.Where(column+" ILIKE ?", "%"+likeEscaper.Replace(value)+"%")
