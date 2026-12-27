@@ -479,6 +479,47 @@ func TestDeletePropertyImage(t *testing.T) {
 	}
 }
 
+// Cards show exactly one cover: the photo marked last, or simply the first photo.
+func TestCoverPhoto(t *testing.T) {
+	a := newApp(t)
+	andi := a.agent("andi", 1)
+	prop := a.property(andi)
+	add := func(url string, cover bool, want int) {
+		t.Helper()
+		a.call("POST", prop+"/image", andi, map[string]any{"image_url": url, "is_primary": cover}, want)
+	}
+	cover := func() string {
+		var res struct {
+			Data []struct {
+				PrimaryImage struct {
+					ImageURL string `json:"image_url"`
+				} `json:"primary_image"`
+			}
+		}
+		if err := json.Unmarshal([]byte(a.call("GET", "/api/property", "", nil, http.StatusOK)), &res); err != nil {
+			t.Fatal(err)
+		}
+		return res.Data[0].PrimaryImage.ImageURL
+	}
+	for _, step := range []struct {
+		url    string
+		marked bool
+		want   string
+	}{
+		{"https://example.com/1.jpg", false, "https://example.com/1.jpg"},
+		{"https://example.com/2.jpg", true, "https://example.com/2.jpg"},
+		{"https://example.com/3.jpg", true, "https://example.com/3.jpg"},
+		{"https://example.com/4.jpg", false, "https://example.com/3.jpg"},
+	} {
+		add(step.url, step.marked, http.StatusCreated)
+		if got := cover(); got != step.want {
+			t.Errorf("after %s: cover is %q, want %q", step.url, got, step.want)
+		}
+	}
+	add("javascript:alert(1)", false, http.StatusBadRequest)
+	add("https://example.com/"+strings.Repeat("a", 250), false, http.StatusBadRequest)
+}
+
 func TestReviewUpdate(t *testing.T) {
 	a := newApp(t)
 	prop, budi := a.property(a.agent("andi", 1)), a.user("budi", 2)

@@ -75,18 +75,10 @@ func mapToListResponse(p model.Property) dto.PropertyListResponse {
 		},
 	}
 
-	// Ambil primary image jika ada
-	for _, img := range p.Images {
-		if img.IsPrimary {
-			imgRes := dto.PropertyImageResponse{
-				ID:        img.ID,
-				ImageURL:  img.ImageURL,
-				IsPrimary: img.IsPrimary,
-				SortOrder: img.SortOrder,
-			}
-			res.PrimaryImage = &imgRes
-			break
-		}
+	// The repository sorts the cover to the front.
+	if len(p.Images) > 0 {
+		img := p.Images[0]
+		res.PrimaryImage = &dto.PropertyImageResponse{ID: img.ID, ImageURL: img.ImageURL, IsPrimary: img.IsPrimary, SortOrder: img.SortOrder}
 	}
 
 	// Facilities

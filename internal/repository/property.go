@@ -40,7 +40,7 @@ func (r *propertyRepository) baseQuery() *gorm.DB {
 		Joins("PropertyType"). // one-to-one → Joins
 		Joins("Agent").        // one-to-one → Joins
 		Where(fromApprovedAgent, model.AgentApproved).
-		Preload("Images").                 // one-to-many → Preload
+		Preload("Images", coverFirst).     // one-to-many → Preload
 		Preload("Facilities.FacilityType") // one-to-many → Preload
 }
 
@@ -123,7 +123,7 @@ func (r *propertyRepository) Search(f dto.PropertyFilter) ([]model.Property, int
 		return nil, 0, err
 	}
 	var ps []model.Property
-	err := q.Preload("Images").Preload("Facilities.FacilityType").
+	err := q.Preload("Images", coverFirst).Preload("Facilities.FacilityType").
 		Order(sortOrders[f.Sort]).Offset((f.Page - 1) * f.Limit).Limit(f.Limit).
 		Find(&ps).Error
 	return ps, total, err
