@@ -5,6 +5,7 @@ type (
 	PropertyStatus string
 	PaymentMethod  string
 	UserRole       string
+	AgentStatus    string
 )
 
 const (
@@ -28,4 +29,9 @@ const (
 	RoleUser  UserRole = "user"
 	RoleAgent UserRole = "agent"
 	RoleOwner UserRole = "owner"
+
+	// AgentStatus
+	AgentPending  AgentStatus = "pending"
+	AgentApproved AgentStatus = "approved"
+	AgentRejected AgentStatus = "rejected"
 )

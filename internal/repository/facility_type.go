@@ -62,7 +62,7 @@ func (r *facilityTypeRepository) FindAll() ([]model.FacilityType, error) {
 }
 
 func (r *facilityTypeRepository) Update(id uint, data map[string]any) error {
-	return r.db.Model(&model.User{}).
+	return r.db.Model(&model.FacilityType{}).
 		Where("id = ?", id).
 		Updates(data).Error
 }

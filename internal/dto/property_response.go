@@ -36,6 +36,10 @@ type PropertyListResponse struct {
 	ListingType  model.ListingType          `json:"listing_type"`
 	Status       model.PropertyStatus       `json:"status"`
 	PropertyType PropertyTypeResponse       `json:"property_type"`
+	RentPeriod   string                     `json:"rent_period,omitempty"`
+	LandSize     int                        `json:"land_size"`
+	BuildingSize int                        `json:"building_size"`
+	IsFeatured   bool                       `json:"is_featured"`
 	PrimaryImage *PropertyImageResponse     `json:"primary_image,omitempty"`
 	Facilities   []PropertyFacilityResponse `json:"facilities,omitempty"`
 }

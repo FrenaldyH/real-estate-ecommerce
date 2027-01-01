@@ -35,7 +35,7 @@ func (s *authService) Login(req dto.LoginRequest) (*dto.LoginResponse, error) {
 		return nil, errors.New("Invalid username or password")
 	}
 
-	token, err := jwt.GenerateToken(user.Username, string(user.Role))
+	token, err := jwt.GenerateToken(user.Username)
 	if err != nil {
 		logger.Log.Error("Failed to generate token: " + err.Error())
 		return nil, errors.New("Failed to process login")

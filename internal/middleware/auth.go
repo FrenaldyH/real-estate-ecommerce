@@ -40,9 +40,20 @@ func Auth() gin.HandlerFunc {
 
 		// Simpan ke context → dipakai handler
 		c.Set("username", claims.Username)
-		c.Set("role", claims.Role)
 
 		logger.Log.Debug("User authenticated: " + claims.Username)
+		c.Next()
+	}
+}
+
+// OptionalAuth identifies the user when a valid token is sent, and lets everyone else through.
+func OptionalAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer "); ok {
+			if claims, err := jwt.ValidateToken(token); err == nil {
+				c.Set("username", claims.Username)
+			}
+		}
 		c.Next()
 	}
 }

@@ -71,7 +71,7 @@ func (r *agencyRepository) FindAll() ([]model.Agency, error) {
 }
 
 func (r *agencyRepository) Update(id uint, data map[string]any) error {
-	return r.db.Model(&model.User{}).
+	return r.db.Model(&model.Agency{}).
 		Where("id = ?", id).
 		Updates(data).Error
 }

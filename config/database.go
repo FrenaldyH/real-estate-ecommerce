@@ -2,16 +2,20 @@ package config
 
 import (
 	"fmt"
+	"io"
+	"log"
 	"os"
+	"time"
 
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/logger"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 var DB *gorm.DB
 
-func getDsn() (string, error) {
+func getDsn() string {
 	requiredEnv := []string{"DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_PORT", "DB_SSLMODE", "DB_TIMEZONE"}
 
 	for _, env := range requiredEnv {
@@ -19,8 +23,6 @@ func getDsn() (string, error) {
 			logger.Log.Warn(fmt.Sprintf("Env var %s is not set", env))
 		}
 	}
-	logger.Log.Debug("All env var is available")
-
 	dsn := fmt.Sprintf(
 		"host=%s user=%s password=%s dbname=%s port=%s sslmode=%s TimeZone=%s",
 		os.Getenv("DB_HOST"),
@@ -32,20 +34,32 @@ func getDsn() (string, error) {
 		os.Getenv("DB_TIMEZONE"),
 	)
 
-	return dsn, nil
+	return dsn
+}
+
+// queryLogger reports slow and failing queries without their values,
+// because the values contain NIK numbers, email addresses and password hashes.
+func queryLogger(out io.Writer) gormlogger.Interface {
+	return gormlogger.New(log.New(out, "", log.LstdFlags), gormlogger.Config{
+		SlowThreshold:             200 * time.Millisecond,
+		LogLevel:                  gormlogger.Warn,
+		IgnoreRecordNotFoundError: true, // a free username is not an error
+		ParameterizedQueries:      true,
+	})
 }
 
 func connectDB() {
-	dsn, err := getDsn()
+	var err error
+	DB, err = gorm.Open(postgres.Open(getDsn()), &gorm.Config{Logger: queryLogger(os.Stdout)})
 	if err != nil {
-		logger.Log.Error("Database Error: %v", err)
+		// Nothing works without the database, so stop here with a clear reason.
+		logger.Log.Error("Failed to connect to database", "error", err.Error())
+		os.Exit(1)
 	}
-
-	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
-
-	if err != nil {
-		logger.Log.Error("Failed to connect to database: %v", err)
-	} else {
-		logger.Log.Info(fmt.Sprintf("Database successfully connected at %s:%s", os.Getenv("DB_HOST"), os.Getenv("DB_PORT")))
+	// A small, fixed pool keeps memory use predictable on a small server.
+	if pool, err := DB.DB(); err == nil {
+		pool.SetMaxOpenConns(10)
+		pool.SetMaxIdleConns(5)
 	}
+	logger.Log.Info(fmt.Sprintf("Database successfully connected at %s:%s", os.Getenv("DB_HOST"), os.Getenv("DB_PORT")))
 }

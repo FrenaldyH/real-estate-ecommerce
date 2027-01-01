@@ -36,8 +36,23 @@ func (r *propertyImageRepository) baseQuery() *gorm.DB {
 
 // Method
 
-func (r *propertyImageRepository) Create(pi *model.PropertyImage) error {
-	return r.db.Create(pi).Error
+// coverFirst puts the cover photo at the front, and the first uploaded photo when none is marked.
+func coverFirst(db *gorm.DB) *gorm.DB {
+	return db.Order("is_primary DESC, sort_order, id")
+}
+
+// Create adds a photo. A new cover replaces the old one, so a property never has two.
+func (r *propertyImageRepository) Create(img *model.PropertyImage) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if img.IsPrimary {
+			if err := tx.Model(&model.PropertyImage{}).
+				Where("property_id = ?", img.PropertyID).
+				Update("is_primary", false).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Create(img).Error
+	})
 }
 
 func (r *propertyImageRepository) FindByID(id uint) (*model.PropertyImage, error) {
@@ -65,7 +80,7 @@ func (r *propertyImageRepository) FindByPropertyID(propertyID uint) ([]model.Pro
 	return pis, err
 }
 
-func (r *propertyImageRepository) FindByPropertyIDAndPropertyImageID(propertyImageID uint, propertyID uint) (*model.PropertyImage, error) {
+func (r *propertyImageRepository) FindByPropertyIDAndPropertyImageID(propertyID uint, propertyImageID uint) (*model.PropertyImage, error) {
 	var pi model.PropertyImage
 	err := r.db.
 		Where("id = ? AND property_id = ?", propertyImageID, propertyID).

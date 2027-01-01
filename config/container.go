@@ -1,11 +1,7 @@
 package config
 
-import "os"
-
+// InitDB connects to the database and brings its tables up to date.
 func InitDB() {
 	connectDB()
-	if os.Getenv("APP_ENV") == "development" {
-		dropDB()
-	}
-	migrateDB()
+	MigrateDB()
 }

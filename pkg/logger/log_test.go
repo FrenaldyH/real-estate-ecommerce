@@ -85,6 +85,7 @@ func TestLogLevelError(t *testing.T) {
 
 // Cleanup: Remove log files created during tests
 func TestMain(m *testing.M) {
+	logger.Init()
 	code := m.Run()
 	os.RemoveAll("logs")
 	os.Exit(code)

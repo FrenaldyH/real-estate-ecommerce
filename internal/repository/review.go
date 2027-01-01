@@ -74,7 +74,7 @@ func (r *reviewRepository) FindByUserIDAndPropertyID(userID, propertyID uint) (*
 		Where("user_id = ? AND property_id = ?", userID, propertyID).
 		First(&review).Error
 	if err != nil {
-		logger.Log.Info(fmt.Sprintf("User with user ID %s AND property ID %s not found", userID, propertyID))
+		logger.Log.Info(fmt.Sprintf("User with user ID %d AND property ID %d not found", userID, propertyID))
 		return nil, err
 	}
 
@@ -82,7 +82,7 @@ func (r *reviewRepository) FindByUserIDAndPropertyID(userID, propertyID uint) (*
 }
 
 func (r *reviewRepository) Update(id uint, data map[string]any) error {
-	return r.db.Model(&model.User{}).
+	return r.db.Model(&model.Review{}).
 		Where("id = ?", id).
 		Updates(data).Error
 }

@@ -1,5 +1,6 @@
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
-FROM golang:1.25-alpine AS builder
+# The patch version matters: older 1.26 releases have known holes in net/http.
+FROM golang:1.26.12-alpine AS builder
 
 WORKDIR /app
 
@@ -9,10 +10,10 @@ RUN go mod download
 
 # Copy source and compile
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o server ./cmd/main.go
+RUN CGO_ENABLED=0 GOOS=linux go build -o server ./cmd
 
 # ── Stage 2: Run ──────────────────────────────────────────────────────────────
-FROM alpine:3.20
+FROM alpine:3.23
 
 WORKDIR /app
 

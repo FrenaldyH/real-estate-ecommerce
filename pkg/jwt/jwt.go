@@ -10,9 +10,10 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 )
 
+// Claims holds only the identity. The role is read from the database on every request,
+// so a change of role works at once.
 type Claims struct {
 	Username string `json:"username"`
-	Role     string `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -21,17 +22,18 @@ var (
 	ErrExpiredToken = errors.New("token expired")
 )
 
-func getSecretKey() []byte {
-	secretKey := os.Getenv("JWT_KEY")
-	if secretKey == "" {
-		logger.Log.Warn("Secret key not found")
-		os.Exit(1)
+// secretKey returns an error instead of falling back to an empty, guessable key.
+// main checks JWT_KEY at startup, so this only fails when that check is skipped.
+func secretKey() ([]byte, error) {
+	key := os.Getenv("JWT_KEY")
+	if key == "" {
+		return nil, errors.New("JWT_KEY is not set")
 	}
-	return []byte(secretKey)
+	return []byte(key), nil
 }
 
-func GenerateToken(username string, role string) (string, error) {
-	// [NOTES] time.Minutes ntar  ganti time.Hours
+func GenerateToken(username string) (string, error) {
+	// JWT_EXP is in minutes.
 	duration, _ := strconv.Atoi(os.Getenv("JWT_EXP"))
 	if duration == 0 {
 		logger.Log.Warn("JWT expired duration not found")
@@ -42,15 +44,17 @@ func GenerateToken(username string, role string) (string, error) {
 
 	claims := Claims{
 		Username: username,
-		Role:     role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(expDuration)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(getSecretKey())
+	key, err := secretKey()
+	if err != nil {
+		return "", err
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(key)
 }
 
 func ValidateToken(tokenString string) (*Claims, error) {
@@ -58,7 +62,7 @@ func ValidateToken(tokenString string) (*Claims, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, ErrInvalidToken
 		}
-		return getSecretKey(), nil
+		return secretKey()
 	})
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {

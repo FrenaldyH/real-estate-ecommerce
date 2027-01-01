@@ -13,18 +13,12 @@ import (
 // Interface
 
 type PropertyService interface {
-	GetAll() ([]dto.PropertyListResponse, error)
+	Search(f dto.PropertyFilter) ([]dto.PropertyListResponse, int64, error)
 	GetByID(id uint) (*dto.PropertyDetailResponse, error)
 	GetImages(id uint) ([]dto.PropertyImageResponse, error)
 	GetFacilities(id uint) ([]dto.PropertyFacilityResponse, error)
-	GetByCity(city string) ([]dto.PropertyListResponse, error)
-	GetByProvince(province string) ([]dto.PropertyListResponse, error)
-	GetByType(typeName string) ([]dto.PropertyListResponse, error)
-	GetByStatus(status string) ([]dto.PropertyListResponse, error)
-	GetByListingType(listingType string) ([]dto.PropertyListResponse, error)
-	GetByPriceRange(min, max float64) ([]dto.PropertyListResponse, error)
 	CreatePropertyByAgent(username string, req dto.CreatePropertyRequest) (*dto.PropertyDetailResponse, error)
-	UpdatePropertyByAgent(username string, propertyID uint, data map[string]any) (*dto.PropertyDetailResponse, error)
+	UpdatePropertyByAgent(username string, propertyID uint, req dto.UpdatePropertyRequest) (*dto.PropertyDetailResponse, error)
 	DeletePropertyByAgent(username string, propertyID uint) error
 	CreateImageByAgent(username string, propertyID uint, req dto.CreateImageRequest) (*dto.CreateImageResponse, error)
 	DeleteImage(username string, propertyID uint, imageID uint) error
@@ -40,6 +34,7 @@ type propertyService struct {
 	imageRepo    repository.PropertyImageRepository
 	facilityRepo repository.PropertyFacilityRepository
 	agentRepo    repository.AgentRepository
+	changed      func(propertyID uint) // told about every change the chatbot should know
 }
 
 func NewPropertyService(
@@ -47,12 +42,14 @@ func NewPropertyService(
 	imageRepo repository.PropertyImageRepository,
 	facilityRepo repository.PropertyFacilityRepository,
 	agentRepo repository.AgentRepository,
+	changed func(propertyID uint),
 ) PropertyService {
 	return &propertyService{
 		repo:         repo,
 		imageRepo:    imageRepo,
 		facilityRepo: facilityRepo,
 		agentRepo:    agentRepo,
+		changed:      changed,
 	}
 }
 
@@ -60,32 +57,28 @@ func NewPropertyService(
 
 func mapToListResponse(p model.Property) dto.PropertyListResponse {
 	res := dto.PropertyListResponse{
-		ID:          p.ID,
-		AgentID:     p.AgentID,
-		Title:       p.Title,
-		Price:       p.Price,
-		City:        p.City,
-		Province:    p.Province,
-		ListingType: p.ListingType,
-		Status:      p.Status,
+		ID:           p.ID,
+		AgentID:      p.AgentID,
+		Title:        p.Title,
+		Price:        p.Price,
+		City:         p.City,
+		Province:     p.Province,
+		ListingType:  p.ListingType,
+		RentPeriod:   p.RentPeriod,
+		Status:       p.Status,
+		LandSize:     p.LandSize,
+		BuildingSize: p.BuildingSize,
+		IsFeatured:   p.IsFeatured,
 		PropertyType: dto.PropertyTypeResponse{
 			ID:   p.PropertyType.ID,
 			Name: p.PropertyType.Name,
 		},
 	}
 
-	// Ambil primary image jika ada
-	for _, img := range p.Images {
-		if img.IsPrimary {
-			imgRes := dto.PropertyImageResponse{
-				ID:        img.ID,
-				ImageURL:  img.ImageURL,
-				IsPrimary: img.IsPrimary,
-				SortOrder: img.SortOrder,
-			}
-			res.PrimaryImage = &imgRes
-			break
-		}
+	// The repository sorts the cover to the front.
+	if len(p.Images) > 0 {
+		img := p.Images[0]
+		res.PrimaryImage = &dto.PropertyImageResponse{ID: img.ID, ImageURL: img.ImageURL, IsPrimary: img.IsPrimary, SortOrder: img.SortOrder}
 	}
 
 	// Facilities
@@ -143,6 +136,10 @@ func mapToDetailResponse(p model.Property) *dto.PropertyDetailResponse {
 	pt := dto.PropertyTypeResponse{ID: p.PropertyType.ID, Name: p.PropertyType.Name}
 	res.PropertyType = &pt
 
+	if p.Agent.User.ID != 0 {
+		res.Agent = agentModelToAgentResponse(&p.Agent)
+	}
+
 	// Images
 	for _, img := range p.Images {
 		res.Images = append(res.Images, dto.PropertyImageResponse{
@@ -170,12 +167,12 @@ func mapToDetailResponse(p model.Property) *dto.PropertyDetailResponse {
 
 // Methods
 
-func (s *propertyService) GetAll() ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindAll()
+func (s *propertyService) Search(f dto.PropertyFilter) ([]dto.PropertyListResponse, int64, error) {
+	ps, total, err := s.repo.Search(f)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return mapToListResponses(ps), nil
+	return mapToListResponses(ps), total, nil
 }
 
 func (s *propertyService) GetByID(id uint) (*dto.PropertyDetailResponse, error) {
@@ -224,62 +221,6 @@ func (s *propertyService) GetFacilities(id uint) ([]dto.PropertyFacilityResponse
 	return facilities, nil
 }
 
-func (s *propertyService) GetByCity(city string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByCity(city)
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByProvince(province string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByProvince(province)
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByType(typeName string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByPropertyTypeName(typeName)
-	if ps == nil {
-		logger.Log.Info(fmt.Sprintf("No property with type %s found", typeName))
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByStatus(status string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByStatus(model.PropertyStatus(status))
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByListingType(listingType string) ([]dto.PropertyListResponse, error) {
-	ps, err := s.repo.FindByListingType(model.ListingType(listingType))
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
-func (s *propertyService) GetByPriceRange(min, max float64) ([]dto.PropertyListResponse, error) {
-	if min < 0 || max < 0 {
-		return nil, errors.New("price cannot be negative")
-	}
-	if min > max {
-		return nil, errors.New("min price cannot be greater than max price")
-	}
-
-	ps, err := s.repo.FindByPriceRange(min, max)
-	if err != nil {
-		return nil, err
-	}
-	return mapToListResponses(ps), nil
-}
-
 func (s *propertyService) CreatePropertyByAgent(username string, req dto.CreatePropertyRequest) (*dto.PropertyDetailResponse, error) {
 	agentID, err := s.agentRepo.FindAgentIDByUsername(username)
 	if err != nil {
@@ -323,10 +264,11 @@ func (s *propertyService) CreatePropertyByAgent(username string, req dto.CreateP
 		return nil, errors.New("failed to create property")
 	}
 
+	s.changed(newProperty.ID)
 	return s.GetByID(newProperty.ID)
 }
 
-func (s *propertyService) UpdatePropertyByAgent(username string, propertyID uint, data map[string]any) (*dto.PropertyDetailResponse, error) {
+func (s *propertyService) UpdatePropertyByAgent(username string, propertyID uint, req dto.UpdatePropertyRequest) (*dto.PropertyDetailResponse, error) {
 	agentID, err := s.agentRepo.FindAgentIDByUsername(username)
 	if err != nil {
 		logger.Log.Info("agent id not found")
@@ -344,10 +286,11 @@ func (s *propertyService) UpdatePropertyByAgent(username string, propertyID uint
 	}
 
 	// [UPDATE]
-	if err := s.repo.Update(propertyID, data); err != nil {
+	if err := s.repo.Update(propertyID, &req); err != nil {
 		logger.Log.Error(fmt.Sprintf("Failed to update property %d: %v", propertyID, err))
 		return nil, errors.New("failed to update property")
 	}
+	s.changed(propertyID)
 
 	return s.GetByID(propertyID)
 }
@@ -370,7 +313,11 @@ func (s *propertyService) DeletePropertyByAgent(username string, propertyID uint
 	}
 
 	// [DELETE]
-	return s.repo.Delete(propertyID)
+	if err := s.repo.Delete(propertyID); err != nil {
+		return err
+	}
+	s.changed(propertyID)
+	return nil
 }
 
 func (s *propertyService) CreateImageByAgent(username string, propertyID uint, req dto.CreateImageRequest) (*dto.CreateImageResponse, error) {
@@ -460,6 +407,7 @@ func (s *propertyService) AddFacility(username string, propertyID uint, req dto.
 	if err := s.facilityRepo.Create(pf); err != nil {
 		return nil, errors.New("failed to add facility")
 	}
+	s.changed(propertyID)
 
 	pf, err = s.facilityRepo.FindByID(pf.ID)
 	if err != nil {
@@ -498,6 +446,7 @@ func (s *propertyService) UpdateFacility(username string, propertyID uint, facil
 	if err := s.facilityRepo.Update(facilityID, map[string]any{"amount": amount}); err != nil {
 		return nil, errors.New("failed to update facility")
 	}
+	s.changed(propertyID)
 
 	pf, _ = s.facilityRepo.FindByID(facilityID)
 	return &dto.PropertyFacilityResponse{
@@ -529,5 +478,9 @@ func (s *propertyService) RemoveFacility(username string, propertyID uint, facil
 		return errors.New("facility not found for this property")
 	}
 
-	return s.facilityRepo.Delete(facilityID)
+	if err := s.facilityRepo.Delete(facilityID); err != nil {
+		return err
+	}
+	s.changed(propertyID)
+	return nil
 }

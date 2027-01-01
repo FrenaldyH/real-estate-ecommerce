@@ -1,0 +1,47 @@
+# Website + API + PostgreSQL with pgvector, for local use. See deploy/ for the server.
+# JWT_KEY comes from .env; without GEMINI_API_KEY the chatbot is off.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: realestate
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # -h forces TCP: the image briefly runs a socket-only server while it initialises.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 15
+
+  web:
+    build: web
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:80"
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: realestate
+      DB_SSLMODE: disable
+      DB_TIMEZONE: Asia/Jakarta
+      JWT_KEY: ${JWT_KEY:?isi JWT_KEY di .env}
+      JWT_EXP: ${JWT_EXP:-1440}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
+      PORT: 8080
+
+volumes:
+  db-data:

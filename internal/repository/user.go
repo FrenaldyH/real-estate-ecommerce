@@ -106,6 +106,12 @@ func (r *userRepository) Update(id uint, data map[string]any) (*model.User, erro
 	return &user, nil
 }
 
+// Delete removes the account together with its agent profile, which also hides its listings.
 func (r *userRepository) Delete(id uint) error {
-	return r.db.Delete(&model.User{}, id).Error
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("user_id = ?", id).Delete(&model.Agent{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&model.User{}, id).Error
+	})
 }

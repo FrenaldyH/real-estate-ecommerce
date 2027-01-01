@@ -1,30 +1,31 @@
 package routes
 
 import (
-	"context"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/handler"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/middleware"
+	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/repository"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/internal/service"
-	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/gemini"
-	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/logger"
 	"github.com/FrenaldyH/real-estate-ecommerce/backend/pkg/response"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
-func SetupRouter(db *gorm.DB) *gin.Engine {
-	geminiClient, err := gemini.NewClient(os.Getenv("GEMINI_API_KEY"))
-	if err != nil {
-		panic("failed to init gemini client: " + err.Error())
-	}
-
+// SetupRouter wires every layer and returns the HTTP engine.
+// The AI service is passed in so that tests never call Gemini.
+func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 	r := gin.Default()
+
+	// Trust X-Forwarded-For only from private proxy networks (100.64.0.0/10 is the range
+	// used by hosting platforms); otherwise a client could fake its IP and skip the rate limit.
+	if err := r.SetTrustedProxies([]string{"127.0.0.1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"}); err != nil {
+		panic("invalid trusted proxies: " + err.Error())
+	}
 
 	// [CORS]
 	allowedOrigins := []string{"http://localhost:5173", "http://localhost:3000"}
@@ -48,19 +49,16 @@ func SetupRouter(db *gorm.DB) *gin.Engine {
 	propertyRepo := repository.NewPropertyRepository(db)
 	imageRepo := repository.NewPropertyImageRepository(db)
 	facilityRepo := repository.NewPropertyFacilityRepository(db)
-	facilityTypeRepo := repository.NewFacilityTypeRepository(db)
 	wishlistRepo := repository.NewWishlistRepository(db)
 	reviewRepo := repository.NewReviewRepository(db)
-	knowledgeRepo := repository.NewKnowledgeRepository(db)
 
 	// [SERVICE LAYER]
 	userService := service.NewUserService(userRepo)
 	agentService := service.NewAgentService(agentRepo, userRepo)
 	authService := service.NewAuthService(userRepo)
-	propertyService := service.NewPropertyService(propertyRepo, imageRepo, facilityRepo, agentRepo)
+	propertyService := service.NewPropertyService(propertyRepo, imageRepo, facilityRepo, agentRepo, aiService.PropertyChanged)
 	wishlistService := service.NewWishlistService(wishlistRepo, userRepo)
 	reviewService := service.NewReviewService(reviewRepo, userRepo)
-	knowledgeService := service.NewAIService(geminiClient, knowledgeRepo, propertyRepo)
 
 	// [HANDLER LAYER]
 	agentHandler := handler.NewAgentHandler(agentService)
@@ -69,57 +67,50 @@ func SetupRouter(db *gorm.DB) *gin.Engine {
 	propertyHandler := handler.NewPropertyHandler(propertyService)
 	wishlistHandler := handler.NewWishlistHandler(wishlistService)
 	reviewHandler := handler.NewReviewHandler(reviewService)
-	knowledgeHandler := handler.NewAIHandler(knowledgeService)
+	knowledgeHandler := handler.NewAIHandler(aiService)
 
-	go func() {
-		ctx := context.Background()
-		if err := knowledgeService.IndexBusinessContext(ctx); err != nil {
-			logger.Log.Error("business context indexing failed", "error", err.Error())
-		}
-		if err := knowledgeService.IndexFAQ(ctx); err != nil {
-			logger.Log.Error("FAQ indexing failed", "error", err.Error())
-		}
-		if err := knowledgeService.IndexProperties(ctx); err != nil {
-			logger.Log.Error("property indexing failed", "error", err.Error())
-		}
-	}()
+	// requireRole checks the role stored in the database, not one copied into the token.
+	requireRole := func(want model.UserRole) gin.HandlerFunc {
+		return middleware.RequireRole(want, userRepo.FindByUsername)
+	}
 
 	api := r.Group("/api")
 
-	// [FACILITY TYPE - public]
-	api.GET("/facility-type", func(c *gin.Context) {
-		types, err := facilityTypeRepo.FindAll()
-		if err != nil {
-			response.InternalError(c, err.Error())
-			return
+	// [LOOKUP LISTS FOR FORMS - public]
+	type option struct {
+		ID   uint   `json:"id"`
+		Name string `json:"name"`
+	}
+	options := func(m any) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			res := []option{}
+			if err := db.Model(m).Order("id").Find(&res).Error; err != nil {
+				response.InternalError(c, "failed to fetch the list")
+				return
+			}
+			response.OK(c, "OK", res)
 		}
-		type ft struct {
-			ID   uint   `json:"id"`
-			Name string `json:"name"`
-		}
-		var res []ft
-		for _, t := range types {
-			res = append(res, ft{ID: t.ID, Name: t.Name})
-		}
-		response.OK(c, "Facility types fetched", res)
-	})
+	}
+	api.GET("/facility-type", options(&model.FacilityType{}))
+	api.GET("/property-type", options(&model.PropertyType{}))
 
 	// AI
 	ai := api.Group("/ai")
 	{
-		ai.POST("/chat", knowledgeHandler.Chat)
-		ai.POST("/reindex", middleware.Auth(), knowledgeHandler.ReIndex)
+		// Public and paid per call, so limit both the rate and the body size.
+		ai.POST("/chat", middleware.RateLimit(20), middleware.MaxBody(128<<10), knowledgeHandler.Chat)
+		ai.POST("/reindex", middleware.Auth(), requireRole(model.RoleOwner), knowledgeHandler.ReIndex)
 	}
 
 	// [PUBLIK]
-	api.POST("/login", authHandler.Login)
+	api.POST("/login", middleware.RateLimit(10), middleware.MaxBody(4<<10), authHandler.Login)
 
 	user := api.Group("/user")
 	{
 		user.GET("", userHandler.GetAllUser)
-		user.POST("", userHandler.RegisterUser)
+		user.POST("", middleware.RateLimit(20), userHandler.RegisterUser)
 		user.DELETE("", middleware.Auth(), userHandler.DeleteUser)
-		user.GET("/:username", userHandler.GetUserByUsername)
+		user.GET("/:username", middleware.OptionalAuth(), userHandler.GetUserByUsername)
 		user.PUT("/:username", middleware.Auth(), userHandler.UpdateUser)
 	}
 
@@ -128,20 +119,15 @@ func SetupRouter(db *gorm.DB) *gin.Engine {
 		agent.GET("", agentHandler.GetAllAgent)
 		agent.POST("", middleware.Auth(), agentHandler.RegisterAgent)
 		agent.GET("/top", agentHandler.GetTopAgents)
-		agent.DELETE("", middleware.Auth(), middleware.Agent(), agentHandler.DeleteAgent)
-		agent.GET("/:username", agentHandler.GetAgentByUsername)
-		agent.PUT("/:username", middleware.Auth(), middleware.Agent(), agentHandler.UpdateAgent)
+		agent.GET("/applications", middleware.Auth(), requireRole(model.RoleOwner), agentHandler.GetApplications)
+		agent.PUT("/:username/status", middleware.Auth(), requireRole(model.RoleOwner), agentHandler.SetStatus)
+		agent.DELETE("", middleware.Auth(), agentHandler.DeleteAgent) // also withdraws an application
+		agent.GET("/:username", middleware.OptionalAuth(), agentHandler.GetAgentByUsername)
+		agent.PUT("/:username", middleware.Auth(), requireRole(model.RoleAgent), agentHandler.UpdateAgent)
 	}
 
 	property := api.Group("/property")
 	{
-		// GET /api/property          → semua property
-		// GET /api/property?city=    → filter by city
-		// GET /api/property?province → filter by province
-		// GET /api/property?type=    → filter by property type name
-		// GET /api/property?status=  → filter by status
-		// GET /api/property?listing-type= → filter by listing type
-		// GET /api/property?min=&max=     → filter by price range
 		property.GET("", propertyHandler.GetAll)
 		property.GET("/:id", propertyHandler.GetByID)
 		property.GET("/:id/images", propertyHandler.GetImages)
@@ -149,7 +135,7 @@ func SetupRouter(db *gorm.DB) *gin.Engine {
 		property.GET("/:id/review", reviewHandler.GetReviews)
 		property.POST("/:id/review", middleware.Auth(), reviewHandler.CreateReview)
 
-		protectedProperty := property.Group("").Use(middleware.Auth(), middleware.Agent())
+		protectedProperty := property.Group("").Use(middleware.Auth(), requireRole(model.RoleAgent))
 		{
 			protectedProperty.POST("", propertyHandler.PostProperty)
 			protectedProperty.PUT("/:id", propertyHandler.PutProperty)

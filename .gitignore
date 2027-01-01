@@ -1,6 +1,7 @@
 # env file
 .env
 .env.*
+!.env.example
 
 # log files
 logs/*.log

@@ -33,8 +33,9 @@ func NewWishlistRepository(db *gorm.DB) WishlistRepository {
 
 func (r *wishlistRepository) baseQuery() *gorm.DB {
 	return r.db.
-		Joins("Property").             // one-to-one → Joins
-		Joins("Property.PropertyType") // nested one-to-one → Joins
+		Joins("Property").              // one-to-one → Joins
+		Joins("Property.PropertyType"). // nested one-to-one → Joins
+		Preload("Property.Images", coverFirst)
 }
 
 // Method
@@ -55,10 +56,14 @@ func (r *wishlistRepository) FindByID(id uint) (*model.Wishlist, error) {
 	return &w, err
 }
 
+// FindByUserID leaves out properties that were deleted or whose agent is not approved.
 func (r *wishlistRepository) FindByUserID(userID uint) ([]model.Wishlist, error) {
 	var ws []model.Wishlist
 	err := r.baseQuery().
+		Joins("Property.Agent").
+		Where(`"Property".id IS NOT NULL AND "Property__Agent".status = ?`, model.AgentApproved).
 		Where("wishlists.user_id = ?", userID).
+		Order("wishlists.id DESC").
 		Find(&ws).Error
 	if err != nil {
 		logger.Log.Info("User ID not found")
@@ -81,8 +86,9 @@ func (r *wishlistRepository) FindByUserIDAndPropertyID(userID, propertyID uint) 
 	return &w, err
 }
 
+// Update also reaches soft-deleted rows, because re-adding a wishlist item restores its old row.
 func (r *wishlistRepository) Update(id uint, data map[string]any) error {
-	return r.db.Model(&model.User{}).
+	return r.db.Unscoped().Model(&model.Wishlist{}).
 		Where("id = ?", id).
 		Updates(data).Error
 }

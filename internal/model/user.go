@@ -7,11 +7,12 @@ import (
 )
 
 type User struct {
-	ID          uint           `gorm:"primaryKey;autoIncrement" json:"id"`
-	NIK         string         `gorm:"type:char(16);not null;uniqueIndex"               json:"nik"`
+	ID  uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	NIK string `gorm:"type:char(16);not null;uniqueIndex:idx_users_nik_active,where:deleted_at IS NULL" json:"nik"`
+	// Username stays reserved after deletion: tokens identify users by username.
 	Username    string         `gorm:"type:varchar(50);not null;uniqueIndex"            json:"username"`
 	FullName    string         `gorm:"type:varchar(100);not null"                       json:"full_name"`
-	Email       string         `gorm:"type:varchar(255);not null;uniqueIndex"           json:"email"`
+	Email       string         `gorm:"type:varchar(255);not null;uniqueIndex:idx_users_email_active,where:deleted_at IS NULL" json:"email"`
 	PhoneNumber string         `gorm:"type:varchar(20);not null"                        json:"phone_number"`
 	Password    string         `gorm:"type:varchar(255);not null"                       json:"-"`
 	Role        UserRole       `gorm:"type:varchar(10);not null;default:'user'"         json:"role"`

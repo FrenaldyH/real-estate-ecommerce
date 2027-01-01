@@ -18,6 +18,8 @@ type AgentHandler interface {
 	GetTopAgents(c *gin.Context)
 	UpdateAgent(c *gin.Context)
 	GetAllAgent(c *gin.Context)
+	GetApplications(c *gin.Context)
+	SetStatus(c *gin.Context)
 	DeleteAgent(c *gin.Context)
 }
 
@@ -51,16 +53,16 @@ func (h *agentHandler) RegisterAgent(c *gin.Context) {
 		return
 	}
 
-	response.Created(c, "Agent profile created successfully", res)
+	response.Created(c, "Agent application sent", res)
 }
 
-// GetMyProfile mengambil data profil agen milik user yang sedang login
+// GetAgentByUsername shows a public agent, or the applicant's own application
 func (h *agentHandler) GetAgentByUsername(c *gin.Context) {
 	req := dto.GetAgentRequest{
 		Username: c.Param("username"),
 	}
 
-	res, err := h.service.GetAgent(req)
+	res, err := h.service.GetAgent(req, c.GetString("username"))
 	if err != nil {
 		logger.Log.Info("not found")
 		response.NotFound(c, err.Error())
@@ -84,7 +86,7 @@ func (h *agentHandler) GetTopAgents(c *gin.Context) {
 
 	res, err := h.service.TopAgent(req)
 	if err != nil {
-		logger.Log.Info("komtol")
+		logger.Log.Info("failed to fetch top agents")
 		response.InternalError(c, err.Error())
 		return
 	}
@@ -123,6 +125,31 @@ func (h *agentHandler) GetAllAgent(c *gin.Context) {
 	}
 
 	response.OK(c, "All agents retrieved successfully", res)
+}
+
+// GetApplications lists every application for the owner.
+func (h *agentHandler) GetApplications(c *gin.Context) {
+	res, err := h.service.GetApplications()
+	if err != nil {
+		logger.Log.Error("failed to fetch applications", "error", err.Error())
+		response.InternalError(c, "failed to fetch applications")
+		return
+	}
+	response.OK(c, "OK", res)
+}
+
+// SetStatus stores the owner's decision on an application.
+func (h *agentHandler) SetStatus(c *gin.Context) {
+	var req dto.SetAgentStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err.Error())
+		return
+	}
+	if err := h.service.SetStatus(c.Param("username"), req.Status); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	response.OK(c, "Agent status updated", nil)
 }
 
 func (h *agentHandler) DeleteAgent(c *gin.Context) {

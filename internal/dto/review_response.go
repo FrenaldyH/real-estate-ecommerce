@@ -11,5 +11,5 @@ type ReviewResponse struct {
 	CreatedAt  time.Time `json:"created_at"`
 
 	// Nested
-	User UserResponse `json:"user"`
+	User PublicUserResponse `json:"user"`
 }

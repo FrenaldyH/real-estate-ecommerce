@@ -64,96 +64,25 @@ func parsePropertyID(c *gin.Context) (uint, error) {
 
 // Method
 
-// GET /api/property?city=&province=&type=&status=&listing-type=&min=&max=
-// GET /api/property  (tanpa query param → ambil semua)
+// GetAll lists properties. Filters, sorting and paging come from dto.PropertyFilter.
 func (h *propertyHandler) GetAll(c *gin.Context) {
-	// Cek query param satu per satu, pakai yang pertama ditemukan
-	if city := c.Query("city"); city != "" {
-		res, err := h.propertyService.GetByCity(city)
-		if err != nil {
-			logger.Log.Info("internal server error")
-			response.InternalError(c, err.Error())
-			return
-		}
-		response.OK(c, "Properties fetched by city", res)
+	var f dto.PropertyFilter
+	if err := c.ShouldBindQuery(&f); err != nil {
+		response.ValidationError(c, err.Error())
+		return
+	}
+	if f.Min != nil && f.Max != nil && *f.Min > *f.Max {
+		response.ValidationError(c, "min price cannot be greater than max price")
 		return
 	}
 
-	if province := c.Query("province"); province != "" {
-		res, err := h.propertyService.GetByProvince(province)
-		if err != nil {
-			logger.Log.Info("internal server error")
-			response.InternalError(c, err.Error())
-			return
-		}
-		response.OK(c, "Properties fetched by province", res)
-		return
-	}
-
-	if typeName := c.Query("type"); typeName != "" {
-		res, err := h.propertyService.GetByType(typeName)
-		if err != nil {
-			logger.Log.Info("internal server error")
-			response.InternalError(c, err.Error())
-			return
-		}
-		response.OK(c, "Properties fetched by type", res)
-		return
-	}
-
-	if status := c.Query("status"); status != "" {
-		res, err := h.propertyService.GetByStatus(status)
-		if err != nil {
-			logger.Log.Info("internal server error")
-			response.InternalError(c, err.Error())
-			return
-		}
-		response.OK(c, "Properties fetched by status", res)
-		return
-	}
-
-	if listingType := c.Query("listing-type"); listingType != "" {
-		res, err := h.propertyService.GetByListingType(listingType)
-		if err != nil {
-			logger.Log.Info("internal server error")
-			response.InternalError(c, err.Error())
-			return
-		}
-		response.OK(c, "Properties fetched by listing type", res)
-		return
-	}
-
-	minStr, maxStr := c.Query("min"), c.Query("max")
-	if minStr != "" && maxStr != "" {
-		min, err := strconv.ParseFloat(minStr, 64)
-		if err != nil {
-			logger.Log.Info("internal server error")
-			response.ValidationError(c, "Invalid min price format")
-			return
-		}
-		max, err := strconv.ParseFloat(maxStr, 64)
-		if err != nil {
-			logger.Log.Info("internal server error")
-			response.ValidationError(c, "Invalid max price format")
-			return
-		}
-		res, err := h.propertyService.GetByPriceRange(min, max)
-		if err != nil {
-			logger.Log.Info("internal server error")
-			response.ValidationError(c, err.Error())
-			return
-		}
-		response.OK(c, "Properties fetched by price range", res)
-		return
-	}
-
-	// Tidak ada query param → ambil semua
-	res, err := h.propertyService.GetAll()
+	res, total, err := h.propertyService.Search(f)
 	if err != nil {
-		response.InternalError(c, err.Error())
+		logger.Log.Error("property search failed", "error", err.Error())
+		response.InternalError(c, "failed to fetch properties")
 		return
 	}
-	response.OK(c, "All properties fetched", res)
+	response.Page(c, "Properties fetched", res, response.Meta{Page: f.Page, Limit: f.Limit, Total: total})
 }
 
 // GET /api/property/:id
@@ -209,6 +138,7 @@ func (h *propertyHandler) PostProperty(c *gin.Context) {
 	if err != nil {
 		logger.Log.Info("Unauthorized")
 		response.Unauthorized(c)
+		return
 	}
 
 	var req dto.CreatePropertyRequest
@@ -241,14 +171,14 @@ func (h *propertyHandler) PutProperty(c *gin.Context) {
 		return
 	}
 
-	var data map[string]any
-	if err := c.ShouldBindJSON(&data); err != nil {
+	var req dto.UpdatePropertyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Log.Info("Bad request")
 		response.BadRequest(c, err.Error())
 		return
 	}
 
-	res, err := h.propertyService.UpdatePropertyByAgent(username, id, data)
+	res, err := h.propertyService.UpdatePropertyByAgent(username, id, req)
 	if err != nil {
 		if err.Error() == "unauthorized: you do not own this property" {
 			response.Forbidden(c)
