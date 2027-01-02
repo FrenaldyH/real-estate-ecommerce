@@ -5,7 +5,7 @@ import { Empty } from '../ui'
 export function CrashPage() {
   return (
     <div className="mx-auto max-w-xl p-8">
-      <Empty title="Halaman ini gagal ditampilkan">
+      <Empty title={<h1 className="text-xl">Halaman ini gagal ditampilkan</h1>}>
         <a href="/" className="link">
           Kembali ke pencarian
         </a>
@@ -16,7 +16,7 @@ export function CrashPage() {
 
 export function NotFoundPage() {
   return (
-    <Empty title="Halaman ini tidak ada">
+    <Empty title={<h1 className="text-xl">Halaman ini tidak ada</h1>}>
       <title>Tidak ditemukan | RumahKu</title>
       <Link to="/" className="link">
         Kembali ke pencarian

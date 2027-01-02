@@ -20,6 +20,8 @@ export type Listing = {
   land_size: number
   building_size: number
   is_featured: boolean
+  is_negotiable: boolean
+  certificate: string
   property_type: Named
   primary_image?: Photo
   facilities?: Facility[]
@@ -29,12 +31,10 @@ export type Property = Omit<Listing, 'primary_image'> & {
   description: string
   address: string
   payment_method: string
-  is_negotiable: boolean
   facing_direction?: string
   has_car_access: boolean
   electrical_power: number
   floors: number
-  certificate: string
   furnishing: string
   year_built: number
   imb_pbb: boolean
@@ -116,8 +116,11 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   return json
 }
 
-/** Loads one path and keeps its state. Pass null to wait until the path is known. */
-export function useApi<T>(path: string | null) {
+/**
+ * Loads one path and keeps its state. Pass null to wait until the path is known.
+ * With keep, the data of the previous path stays available until the new data arrives.
+ */
+export function useApi<T>(path: string | null, keep = false) {
   const [state, setState] = useState<{ path: string | null; data?: T; meta?: Meta; error?: ApiError }>({ path: null })
   const [round, setRound] = useState(0)
 
@@ -134,12 +137,13 @@ export function useApi<T>(path: string | null) {
   }, [path, round])
 
   const reload = useCallback(() => setRound((n) => n + 1), [])
-  // Data of another path is stale, so it counts as loading.
+  // Data of another path is stale, so without keep it counts as loading.
   const fresh = state.path === path
   return {
-    data: fresh ? state.data : undefined,
-    meta: fresh ? state.meta : undefined,
+    data: fresh || keep ? state.data : undefined,
+    meta: fresh || keep ? state.meta : undefined,
     error: fresh ? state.error : undefined,
+    loading: !fresh,
     reload,
   }
 }

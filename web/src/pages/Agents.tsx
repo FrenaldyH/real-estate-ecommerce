@@ -9,7 +9,7 @@ export function AgentsPage() {
   return (
     <>
       <title>Agen | RumahKu</title>
-      <h1 className="mb-6 text-3xl">Agen</h1>
+      <h1 className="mb-6">Agen</h1>
       {error ? (
         <Problem error={error} retry={reload} />
       ) : !data ? (
@@ -20,7 +20,7 @@ export function AgentsPage() {
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {data.map((a) => (
             <li key={a.id} className="panel">
-              <h2 className="text-lg">
+              <h2 className="text-xl">
                 <Link to={`/agen/${encodeURIComponent(a.user.username)}`} className="link">
                   {a.user.full_name}
                 </Link>
@@ -45,7 +45,7 @@ export function AgentPage() {
   return (
     <>
       <title>{`${a.user.full_name} | RumahKu`}</title>
-      <h1 className="text-3xl">{a.user.full_name}</h1>
+      <h1>{a.user.full_name}</h1>
       <p className="mt-1 text-muted">
         {a.agency && `${a.agency.agency_name}, `}agen sejak {date(a.created_at)}
       </p>

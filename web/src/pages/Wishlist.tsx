@@ -12,7 +12,7 @@ export function WishlistPage() {
   return (
     <>
       <title>Wishlist | RumahKu</title>
-      <h1 className="mb-6 text-3xl">Wishlist</h1>
+      <h1 className="mb-6">Wishlist</h1>
       {error ? (
         <Problem error={error} retry={reload} />
       ) : !items ? (

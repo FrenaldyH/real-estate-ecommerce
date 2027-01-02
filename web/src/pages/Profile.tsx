@@ -13,7 +13,7 @@ export function ProfilePage() {
   return (
     <div className="mx-auto grid max-w-2xl gap-6">
       <title>Profil | RumahKu</title>
-      <h1 className="text-3xl">Profil {user.username}</h1>
+      <h1>Profil {user.username}</h1>
 
       <section className="panel">
         <h2 className="mb-4 text-xl">Data diri</h2>

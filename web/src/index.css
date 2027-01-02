@@ -1,53 +1,321 @@
+/* Every value here comes from DESIGN.md. Change that file first; design.test.ts compares the two. */
 @import 'tailwindcss';
-@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/work-sans';
 
-@theme {
-  --font-sans: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
-  --color-ink: #14231e;
-  --color-muted: #56655f;
-  --color-line: #d5ddd8;
-  --color-mist: #f1f5f2;
-  --color-pine: #0b5d4b;
-  --color-pine-dark: #084537;
-  --color-sun: #f0b429;
-  --color-alert: #a8281e;
+@theme static {
+  --font-sans: 'Work Sans Variable', system-ui, sans-serif;
+  --color-accent: #fec410;
+  --color-page: #f5fafd;
+  --color-surface: #ffffff;
+  --color-raised: #ffffff;
+  --color-soft: #e8f2fb;
+  --color-ink: #132757;
+  --color-muted: #5b6576;
+  --color-line: #d3dfeb;
+  --color-card-line: #d3dfeb;
+  --color-field: #7d8b9f;
+  --color-primary: #0c64c2;
+  --color-primary-hover: #094c94;
+  --color-on-primary: #ffffff;
+  --color-link: #0c64c2;
+  --color-link-hover: #094c94;
+  --color-kind: #0c64c2;
+  --color-badge: #fec410;
+  --color-on-badge: #132757;
+  --color-search: #fec410;
+  --color-search-hover: #ffd451;
+  --color-on-search: #132757;
+  --color-hero-start: #132757;
+  --color-hero-middle: #0c4a94;
+  --color-hero-end: #0c64c2;
+  --color-on-hero: #ffffff;
+  --color-hero-focus: #fec410;
+  --color-photo-overlay: #132757;
+  --color-on-photo-overlay: #ffffff;
+  --color-success: #1b6e3c;
+  --color-warning: #8a5a00;
+  --color-error: #a8281e;
+  --color-star: #b97f00;
 }
 
 @layer base {
   html {
     color-scheme: light;
+    --float: 0 12px 32px rgb(19 39 87 / 20%);
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  /* public/tema.js sets this attribute before the first paint. */
+  [data-theme='gelap'] {
+    color-scheme: dark;
+    --float: 0 12px 32px rgb(0 0 0 / 50%);
+    --color-page: #0f1114;
+    --color-surface: #181b20;
+    --color-raised: #20242a;
+    --color-soft: #272c33;
+    --color-ink: #eceef1;
+    --color-muted: #a0a7b1;
+    --color-line: #2c3138;
+    --color-card-line: #181b20;
+    --color-field: #747d8a;
+    --color-primary: #1f6ad3;
+    --color-primary-hover: #2470dc;
+    --color-on-primary: #ffffff;
+    --color-link: #7fb0f0;
+    --color-link-hover: #a9cbf6;
+    --color-kind: #a0a7b1;
+    --color-badge: #3a3012;
+    --color-on-badge: #f2cc60;
+    --color-search: #1f6ad3;
+    --color-search-hover: #2470dc;
+    --color-on-search: #ffffff;
+    --color-hero-start: #181b20;
+    --color-hero-middle: #181b20;
+    --color-hero-end: #181b20;
+    --color-on-hero: #eceef1;
+    --color-hero-focus: #7fb0f0;
+    --color-photo-overlay: #0f1114;
+    --color-on-photo-overlay: #ffffff;
+    --color-success: #7cc79a;
+    --color-warning: #e0b65c;
+    --color-error: #f0938a;
+    --color-star: #e6b422;
   }
   body {
-    @apply bg-white font-sans text-ink antialiased;
+    @apply bg-page font-sans text-ink antialiased;
   }
   h1,
   h2,
   h3 {
-    @apply font-bold tracking-tight text-balance;
-    word-spacing: 0.06em; /* tight letters need clearer gaps between words */
+    @apply font-bold text-balance;
+  }
+  h1 {
+    font-size: 28px;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-pine;
+    @apply outline-2 outline-offset-2 outline-link;
+  }
+  ::placeholder {
+    @apply text-muted opacity-100;
   }
 }
 
 @layer components {
+  /* 1180px of content plus the space at the screen edges */
+  .wrap {
+    @apply mx-auto w-full max-w-[1228px] px-4 md:px-6;
+  }
   .btn {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-pine px-5 font-semibold text-white transition-colors hover:bg-pine-dark disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-quiet {
-    @apply border border-line bg-white text-ink hover:bg-mist;
+    @apply border border-field bg-transparent text-ink hover:bg-soft;
   }
   .btn-danger {
-    @apply border border-line bg-white text-alert hover:bg-mist;
+    @apply border border-field bg-transparent text-error hover:bg-soft;
+  }
+  .btn-search {
+    @apply min-h-12 bg-search text-on-search hover:bg-search-hover;
   }
   .input {
-    @apply min-h-11 w-full rounded-lg border border-[#a9b5af] bg-white px-3 py-2 text-base;
+    @apply min-h-11 w-full rounded-lg border border-field bg-surface px-3 py-2 text-base;
+  }
+  .input:user-invalid,
+  .input[aria-invalid='true'] {
+    @apply border-error;
+    box-shadow: inset 0 0 0 1px var(--color-error);
   }
   .panel {
-    @apply rounded-xl border border-line bg-white p-5 sm:p-6;
+    @apply rounded-lg border border-card-line bg-surface p-4 sm:p-6;
   }
   .link {
-    @apply font-semibold text-pine underline underline-offset-4 hover:text-pine-dark;
+    @apply font-semibold text-link underline underline-offset-4 hover:text-link-hover;
+  }
+  /* Top of the search page. The three colours are equal in dark mode, so it is flat there. */
+  .hero {
+    @apply text-on-hero;
+    background: linear-gradient(100deg, var(--color-hero-start), var(--color-hero-middle) 60%, var(--color-hero-end));
+  }
+  .hero :focus-visible {
+    @apply outline-3 outline-hero-focus;
+  }
+
+  /* ── Things that float above the page: they fade in and out with plain CSS ── */
+  .float {
+    @apply border border-line bg-raised text-ink;
+    box-shadow: var(--float);
+    transition-property: opacity, translate, display, overlay;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease);
+    transition-behavior: allow-discrete;
+  }
+  .float[hidden],
+  dialog.float:not([open]) {
+    opacity: 0;
+    translate: 0 -4px;
+    transition-duration: 100ms;
+    transition-timing-function: cubic-bezier(0.3, 0, 1, 1);
+  }
+  @starting-style {
+    .float {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+
+  /* ── Property cards: one piece of HTML, two arrangements ── */
+  .cards {
+    display: grid;
+    gap: 12px;
+  }
+  .card {
+    @apply relative overflow-hidden rounded-lg border border-card-line bg-surface;
+    transition: border-color 120ms ease-out;
+  }
+  .card-photo {
+    @apply relative bg-soft;
+  }
+  .card-info {
+    @apply grid min-w-0 content-start gap-[3px] px-3 pt-3 pb-1 md:px-4;
+  }
+  .card-price {
+    @apply min-w-0 px-3 pt-2 pb-3 md:px-4;
+  }
+  .cards[data-view='grid'] .card {
+    display: flex;
+    flex-direction: column;
+  }
+  .cards[data-view='grid'] .card-photo {
+    aspect-ratio: 16 / 10;
+  }
+  .cards[data-view='grid'] .card-price {
+    margin-top: auto;
+  }
+  .cards[data-view='daftar'] .card {
+    display: grid;
+    grid-template: auto 1fr / 96px 1fr;
+  }
+  .cards[data-view='daftar'] .card-photo {
+    grid-row: 1 / 3;
+  }
+  @media (min-width: 340px) {
+    .cards[data-view='grid'] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cards[data-view='daftar'] .card {
+      grid-template-columns: 116px 1fr;
+    }
+  }
+  @media (min-width: 768px) {
+    .cards[data-view='grid'] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .cards[data-view='daftar'] .card {
+      grid-template: minmax(148px, auto) / 210px 1fr 200px;
+    }
+    .cards[data-view='daftar'] .card-photo {
+      grid-row: auto;
+    }
+    .cards[data-view='daftar'] .card-info {
+      @apply py-3;
+    }
+    .cards[data-view='daftar'] .card-price {
+      @apply my-3 flex flex-col border-l border-line py-0 text-right tabular-nums;
+    }
+  }
+  @media (min-width: 1024px) {
+    .cards[data-view='grid'] {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  /* ── Button animations: only colour, opacity and transforms ── */
+  button,
+  .btn {
+    transition: 120ms ease-out;
+    transition-property: background-color, border-color, color, scale;
+  }
+  button:active:not(:disabled),
+  .btn:active:not(:disabled) {
+    scale: 0.96;
+  }
+  .icon {
+    @apply size-5 flex-none fill-none stroke-current stroke-2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .icon,
+  .cross {
+    transition: transform 180ms var(--ease);
+  }
+  [aria-expanded='true'] > .caret {
+    transform: rotate(180deg);
+  }
+  /* The tinted background slides to the chosen arrangement. */
+  .views {
+    @apply relative isolate flex rounded-lg border border-field bg-surface;
+  }
+  .views::before {
+    content: '';
+    @apply absolute inset-y-[-1px] left-[-1px] -z-10 w-1/2 rounded-lg border border-link bg-soft;
+    transition: transform 180ms var(--ease);
+  }
+  .views[data-view='daftar']::before {
+    transform: translateX(calc(100% + 2px));
+  }
+  .pop {
+    animation: pop 240ms var(--ease);
+  }
+  .swap {
+    animation: swap 240ms var(--ease);
+  }
+  /* Touch screens keep "hover" after the finger has left, so they skip these. */
+  @media (hover: hover) {
+    .card:hover {
+      @apply border-link;
+    }
+    .btn-search:hover .icon {
+      transform: translate(-1px, -1px) scale(1.12);
+    }
+    .btn:hover .arrow {
+      transform: translateX(4px);
+    }
+    .theme:hover .icon {
+      transform: rotate(18deg);
+    }
+    .heart:hover .icon {
+      transform: scale(1.1);
+    }
+    .chat-open:hover .icon {
+      transform: translateY(-2px);
+    }
+    button:hover .cross {
+      transform: rotate(90deg);
+    }
+  }
+}
+
+@keyframes pop {
+  50% {
+    transform: scale(1.28);
+  }
+}
+@keyframes swap {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before {
+    transition-duration: 0s !important;
+    animation: none !important;
+  }
+  button:active,
+  .btn:active {
+    scale: none !important;
   }
 }

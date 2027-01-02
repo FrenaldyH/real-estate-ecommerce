@@ -9,6 +9,13 @@ export function shortRupiah(n: number): string {
   return rupiah(n)
 }
 
+/** Price per square metre of a sale. It names the area used, because land and building differ a lot. */
+export function perMetre(price: number, land: number, building: number): string {
+  const size = land || building
+  if (!size) return ''
+  return `${shortRupiah(Number((price / size).toPrecision(3)))}/m² ${land ? 'tanah' : 'bangunan'}`
+}
+
 export const rentUnit = (period?: string) => ({ Monthly: '/bulan', Yearly: '/tahun' })[period ?? ''] ?? ''
 
 const labels: Record<string, string> = {
