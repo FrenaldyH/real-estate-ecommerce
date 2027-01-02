@@ -4,6 +4,7 @@ import "github.com/FrenaldyH/real-estate-ecommerce/backend/internal/model"
 
 // PropertyFilter holds the query parameters of GET /api/property. All of them can be combined.
 type PropertyFilter struct {
+	Q           string   `form:"q"            binding:"max=100"`
 	City        string   `form:"city"         binding:"max=100"`
 	Province    string   `form:"province"     binding:"max=100"`
 	Type        string   `form:"type"         binding:"max=50"`
@@ -15,6 +16,11 @@ type PropertyFilter struct {
 	Sort        string   `form:"sort"         binding:"omitempty,oneof=newest price-asc price-desc"`
 	Page        int      `form:"page,default=1"   binding:"min=1,max=10000"`
 	Limit       int      `form:"limit,default=12" binding:"min=1,max=50"`
+}
+
+// SuggestQuery holds the text typed so far in the search box.
+type SuggestQuery struct {
+	Q string `form:"q" binding:"required,min=2,max=100"`
 }
 
 type CreatePropertyRequest struct {

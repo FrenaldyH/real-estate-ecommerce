@@ -14,6 +14,7 @@ import (
 
 type PropertyService interface {
 	Search(f dto.PropertyFilter) ([]dto.PropertyListResponse, int64, error)
+	Suggest(text string) (*dto.SuggestResponse, error)
 	GetByID(id uint) (*dto.PropertyDetailResponse, error)
 	GetImages(id uint) ([]dto.PropertyImageResponse, error)
 	GetFacilities(id uint) ([]dto.PropertyFacilityResponse, error)
@@ -68,6 +69,8 @@ func mapToListResponse(p model.Property) dto.PropertyListResponse {
 		Status:       p.Status,
 		LandSize:     p.LandSize,
 		BuildingSize: p.BuildingSize,
+		Certificate:  p.Certificate,
+		IsNegotiable: p.IsNegotiable,
 		IsFeatured:   p.IsFeatured,
 		PropertyType: dto.PropertyTypeResponse{
 			ID:   p.PropertyType.ID,
@@ -173,6 +176,20 @@ func (s *propertyService) Search(f dto.PropertyFilter) ([]dto.PropertyListRespon
 		return nil, 0, err
 	}
 	return mapToListResponses(ps), total, nil
+}
+
+// Suggest returns a few cities and properties that match the text typed so far.
+func (s *propertyService) Suggest(text string) (*dto.SuggestResponse, error) {
+	const limit = 4
+	cities, err := s.repo.SuggestCities(text, limit)
+	if err != nil {
+		return nil, err
+	}
+	properties, _, err := s.Search(dto.PropertyFilter{Q: text, Page: 1, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	return &dto.SuggestResponse{Cities: cities, Properties: properties}, nil
 }
 
 func (s *propertyService) GetByID(id uint) (*dto.PropertyDetailResponse, error) {

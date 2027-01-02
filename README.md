@@ -100,6 +100,7 @@ Semua response berbentuk `{success, message, data, meta, error}`. Token dikirim 
 | GET | /api/user/:username | Profil publik; lengkap untuk pemilik akun | Semua |
 | PUT, DELETE | /api/user/:username, /api/user | Ubah atau hapus akun sendiri | Pengguna |
 | GET | /api/property | Cari properti | Semua |
+| GET | /api/property/suggest?q= | Rekomendasi kota dan properti saat mengetik (120 kali per menit per IP) | Semua |
 | GET | /api/property/:id | Detail properti dan kontak agen | Semua |
 | POST | /api/property | Pasang properti | Agen |
 | PUT, DELETE | /api/property/:id | Ubah atau hapus properti | Agen pemilik |
@@ -121,6 +122,7 @@ Saringan `GET /api/property`, semuanya bisa digabung:
 
 | Parameter | Nilai |
 |---|---|
+| `q` | kata bebas; setiap kata harus ada di judul, alamat, kota, provinsi, tipe, atau `dijual`/`disewa` |
 | `city`, `province` | sebagian nama |
 | `type` | nama tipe, misalnya `Rumah` |
 | `listing-type` | `dijual`, `disewa` |

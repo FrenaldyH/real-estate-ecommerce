@@ -15,6 +15,7 @@ import (
 
 type PropertyHandler interface {
 	GetAll(c *gin.Context)
+	GetSuggestions(c *gin.Context)
 	GetByID(c *gin.Context)
 	GetImages(c *gin.Context)
 	GetFacilities(c *gin.Context)
@@ -83,6 +84,22 @@ func (h *propertyHandler) GetAll(c *gin.Context) {
 		return
 	}
 	response.Page(c, "Properties fetched", res, response.Meta{Page: f.Page, Limit: f.Limit, Total: total})
+}
+
+// GET /api/property/suggest?q=
+func (h *propertyHandler) GetSuggestions(c *gin.Context) {
+	var q dto.SuggestQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		response.ValidationError(c, err.Error())
+		return
+	}
+	res, err := h.propertyService.Suggest(q.Q)
+	if err != nil {
+		logger.Log.Error("property suggestions failed", "error", err.Error())
+		response.InternalError(c, "failed to fetch suggestions")
+		return
+	}
+	response.OK(c, "Suggestions fetched", res)
 }
 
 // GET /api/property/:id

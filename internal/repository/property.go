@@ -16,6 +16,7 @@ type PropertyRepository interface {
 	FindByID(id uint) (*model.Property, error)
 	FindAll() ([]model.Property, error)
 	Search(f dto.PropertyFilter) ([]model.Property, int64, error)
+	SuggestCities(text string, limit int) ([]dto.CitySuggestion, error)
 	Update(id uint, data *dto.UpdatePropertyRequest) error
 	Delete(id uint) error
 }
@@ -74,6 +75,20 @@ func (r *propertyRepository) FindAll() ([]model.Property, error) {
 // likeEscaper makes user input safe inside a LIKE pattern, so "%" matches only a percent sign.
 var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
+// containsWords keeps rows where every word of text appears somewhere in the SQL expression,
+// so "rumah surabaya" finds a house in Surabaya.
+func containsWords(q *gorm.DB, expression, text string) *gorm.DB {
+	for _, word := range strings.Fields(text) {
+		q = q.Where(expression+" ILIKE ?", "%"+likeEscaper.Replace(word)+"%")
+	}
+	return q
+}
+
+// searchText is everything the search box looks at. ILIKE reads every row, which is fast
+// enough for thousands of listings; add a pg_trgm index when it is not.
+const searchText = `concat_ws(' ', properties.title, properties.address, properties.city,
+	properties.province, properties.listing_type, "PropertyType".name)`
+
 // sortOrders maps the public sort names to SQL. The id at the end keeps pages stable.
 var sortOrders = map[string]string{
 	"":           "properties.is_featured DESC, properties.id DESC",
@@ -86,6 +101,7 @@ var sortOrders = map[string]string{
 func (r *propertyRepository) Search(f dto.PropertyFilter) ([]model.Property, int64, error) {
 	q := r.db.Model(&model.Property{}).Joins("PropertyType").Joins("Agent").
 		Where(fromApprovedAgent, model.AgentApproved)
+	q = containsWords(q, searchText, f.Q)
 	contains := func(column, value string) {
 		if value != "" {
 			q = q.Where(column+" ILIKE ?", "%"+likeEscaper.Replace(value)+"%")
@@ -127,6 +143,22 @@ func (r *propertyRepository) Search(f dto.PropertyFilter) ([]model.Property, int
 		Order(sortOrders[f.Sort]).Offset((f.Page - 1) * f.Limit).Limit(f.Limit).
 		Find(&ps).Error
 	return ps, total, err
+}
+
+// SuggestCities finds cities by their own or their province's name, the busiest first.
+// It counts the same listings that Search shows, so the number matches the results.
+func (r *propertyRepository) SuggestCities(text string, limit int) ([]dto.CitySuggestion, error) {
+	cities := []dto.CitySuggestion{}
+	q := r.db.Model(&model.Property{}).
+		Select("properties.city, properties.province, COUNT(*) AS total").
+		Joins(`JOIN agents "Agent" ON "Agent".id = properties.agent_id AND "Agent".deleted_at IS NULL`).
+		Where(fromApprovedAgent, model.AgentApproved).
+		Where("properties.status <> ?", model.StatusInactive)
+	err := containsWords(q, "concat_ws(' ', properties.city, properties.province)", text).
+		Group("properties.city, properties.province").
+		Order("total DESC, properties.city").Limit(limit).
+		Scan(&cities).Error
+	return cities, err
 }
 
 // Update writes only the fields that are set (non-nil) in data.
