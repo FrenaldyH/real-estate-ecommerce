@@ -24,7 +24,7 @@
   {"question": "Berapa harga villa di Canggu?", "sources": ["Villa Canggu Dekat Pantai"], "facts": [["6.200.000.000", "6,2 miliar"]]},
   {"question": "Apakah rumah di Margonda Depok masih dijual?", "sources": ["Rumah Keluarga Margonda Depok"], "facts": [["terjual"]]},
   {"question": "Bagaimana cara menjadi agen?", "sources": ["Bagaimana cara menjadi agen di RumahKu?"], "facts": [["profil"]]},
-  {"question": "Apakah saya harus punya akun untuk mencari properti?", "sources": ["Apakah RumahKu gratis?"], "facts": [["tidak perlu", "tanpa akun"]]},
+  {"question": "Apakah saya harus punya akun untuk mencari properti?", "sources": ["Apakah RumahKu gratis?"], "facts": [["tidak perlu", "tanpa akun", "tidak memerlukan akun", "tidak membutuhkan akun"]]},
   {"question": "Bagaimana cara menyimpan properti favorit?", "sources": ["Bagaimana cara menyimpan properti ke wishlist?"], "facts": [["hati"]]},
   {"question": "Bolehkah menulis dua ulasan untuk properti yang sama?", "sources": ["Bagaimana cara menulis ulasan?"], "facts": [["satu ulasan"]]},
   {"question": "Apa bedanya SHM dan HGB?", "sources": ["Apa perbedaan SHM dan HGB?"], "facts": [["hak milik"], ["hak guna bangunan"]]},
