@@ -63,7 +63,7 @@ internal/
   middleware/         login, peran, batas permintaan
   chateval/           40 pertanyaan evaluasi chatbot
 pkg/                  Gemini, JWT, hash, logger, response
-web/                  aplikasi web
+web/                  aplikasi web; aturan tampilannya di web/DESIGN.md
 deploy/               pemasangan di server
 docs/                 skema database
 ```

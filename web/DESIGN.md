@@ -290,9 +290,7 @@ components:
 
 # Desain RumahKu
 
-> **Status:** aturan ini adalah tujuan. Kode di `web/src` masih memakai tampilan hijau yang lama sampai desain ini diterapkan. Hapus catatan ini setelah penerapannya selesai.
-
-Nilai di blok YAML adalah acuan. Kalau penjelasan di bawah berbeda dengan blok itu, blok YAML yang benar.
+Nilai di blok YAML adalah acuan. Warnanya disalin ke `@src/index.css`, dan `npm test` gagal kalau keduanya berbeda. Kalau penjelasan di bawah berbeda dengan blok itu, blok YAML yang benar.
 
 ## Overview
 
@@ -566,7 +564,7 @@ Gerakan hanya menjelaskan perubahan atau menjawab sentuhan. Tidak ada yang berge
 | `icon-move` | 180 ms | Ikon di dalam tombol, latar tombol susunan |
 | `pop` | 240 ms | Hati yang baru disimpan, jumlah filter, ikon mode gelap |
 | `surface-enter` | 160 ms | Dropdown, rekomendasi, chatbot, dialog, pesan singkat muncul |
-| `surface-exit` | 100 ms | Semuanya saat ditutup |
+| `surface-exit` | 100 ms | Semuanya saat ditutup, kecuali pesan singkat, yang langsung hilang |
 
 ### Animasi tiap tombol
 
@@ -671,7 +669,7 @@ Komponen dasar ada di `@src/ui.tsx`, dan komponen properti di `@src/property.tsx
 - Tinggi 60 px, latar `surface`, garis bawah `card-line`. Tidak menempel saat digulir.
 - Kiri: logo. Kanan: Cari properti, Agen, lalu menu sesuai peran (Wishlist, Properti saya, Pengajuan agen, Profil), tombol mode gelap, dan Masuk atau Keluar.
 - Halaman yang sedang dibuka: teks `link` dengan garis bawah 2 px dan `aria-current="page"`.
-- Di bawah 768 px, menunya masuk ke tombol "Menu" yang berubah menjadi "Tutup", dengan `aria-expanded`. Menu tertutup setelah halaman berganti. Tombol mode gelap tetap di luar menu.
+- Di bawah 768 px, menunya masuk ke tombol "Menu" yang berubah menjadi "Tutup", dengan `aria-expanded`. Menu tertutup setelah halaman berganti. Tombol mode gelap dan Masuk atau Keluar tetap di luar menu.
 - Selama sesi sedang diperiksa, tombol Masuk belum ditampilkan, supaya tidak berkedip.
 - Tautan "Langsung ke isi" muncul saat mendapat fokus.
 
@@ -686,10 +684,10 @@ Gradasi biru di mode terang dan `surface` datar di mode gelap. Jaraknya 24 px at
 ### Pencarian dan rekomendasi
 
 - Input 48 px dengan latar `page` dan garis `field`, serta tombol Cari (`button-search`) di kanannya. Teks contoh: "Kota, daerah, atau tipe properti". Input tetap punya `aria-label`.
-- Mencari di judul, alamat, kota, provinsi, dan tipe. Setiap kata harus cocok di salah satunya, jadi "rumah surabaya" menemukan rumah di Surabaya.
+- Mencari di judul, alamat, kota, provinsi, tipe, dan kata "dijual" atau "disewa". Setiap kata harus cocok di salah satunya, jadi "rumah surabaya" menemukan rumah di Surabaya.
 - Rekomendasi muncul setelah 2 huruf dan jeda 250 ms: paling banyak 4 **Kota** (dengan provinsi dan jumlah properti), lalu 4 **Properti** (dengan harga).
 - Bagian yang cocok ditebalkan dengan warna `link`. Baris setinggi minimal 44 px.
-- Memilih kota menampilkan hasil kota itu. Memilih properti membuka halaman detailnya.
+- Memilih kota menjadikannya filter dan menghapus kata pencarian. Memilih properti membuka halaman detailnya.
 
 | Tombol keyboard | Hasil |
 |---|---|
@@ -768,7 +766,7 @@ Satu komponen dengan dua susunan. Urutan isinya sama:
 
 ### Pembagi halaman
 
-"Sebelumnya", "Halaman 2 dari 5", "Berikutnya". Tombol di ujung nonaktif. Tidak tampil kalau hanya satu halaman. Setelah berpindah, layar kembali ke atas hasil.
+"Sebelumnya", "Halaman 2 dari 5", "Berikutnya". Tombol di ujung nonaktif. Di HP, nomor halamannya di atas kedua tombol. Tidak tampil kalau hanya satu halaman. Setelah berpindah, layar kembali ke atas hasil.
 
 ### Galeri foto
 
@@ -850,7 +848,7 @@ Satu pesan di tengah bawah, selama 4 detik, latar `ink` dengan teks `surface`, d
 
 ### Footer
 
-Latar `soft`, garis atas `line`, teks `body-sm` `muted`: keterangan proyek portofolio, data contoh, dan sumber foto. Jarak bawahnya 96 px, supaya tidak tertutup tombol chatbot.
+Latar `soft`, garis atas `line`, teks `body-sm` `muted`: keterangan proyek portofolio, data contoh, dan sumber foto. Jarak bawahnya 96 px, supaya tidak tertutup tombol chatbot. Isi halaman selalu minimal setinggi layar, jadi footer tidak melompat saat halaman dimuat.
 
 ### Aksesibilitas
 
