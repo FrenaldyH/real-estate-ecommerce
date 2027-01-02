@@ -420,6 +420,10 @@ func TestPropertySearch(t *testing.T) {
 		{"city=bandung&min=150&max=250&status=sold", []int{4}, 1},
 		{"city=jakarta", []int{3}, 1},
 		{"city=%25", []int{}, 0},
+		{"q=rumah+BANDUNG", []int{4, 2, 1}, 3}, // words may match different columns
+		{"q=jalan+contoh&min=250", []int{2}, 1},
+		{"q=jakarta+disewa", []int{}, 0},
+		{"q=%25", []int{}, 0},
 		{"type=Rumah&listing-type=dijual&sort=price-asc", []int{1, 4, 3, 2}, 4},
 		{"type=Kastil", []int{}, 0},
 		{"agent=2&status=all", []int{5, 4, 3}, 3},
@@ -433,6 +437,46 @@ func TestPropertySearch(t *testing.T) {
 	for _, bad := range []string{"min=abc", "min=-1", "min=5&max=1", "status=gratis", "page=0", "limit=51", "sort=id"} {
 		a.call("GET", "/api/property?"+bad, "", nil, http.StatusUnprocessableEntity)
 	}
+}
+
+func TestSuggestions(t *testing.T) {
+	a := newApp(t)
+	andi, dewi := a.agent("andi", 1), a.agent("dewi", 2)
+	a.property(andi)
+	a.property(andi)
+	a.call("PUT", a.property(andi), andi, map[string]any{"city": "Malang"}, http.StatusOK)
+	a.call("PUT", a.property(andi), andi, map[string]any{"status": "inactive"}, http.StatusOK)
+	a.property(dewi)
+	a.call("PUT", "/api/agent/dewi/status", a.owner(), map[string]any{"status": "rejected"}, http.StatusOK)
+
+	ask := func(q string) (cities []string, properties []int) {
+		t.Helper()
+		var res struct{ Data dto.SuggestResponse }
+		if err := json.Unmarshal([]byte(a.call("GET", "/api/property/suggest?q="+q, "", nil, http.StatusOK)), &res); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range res.Data.Cities {
+			cities = append(cities, fmt.Sprintf("%s %d", c.City, c.Total))
+		}
+		for _, p := range res.Data.Properties {
+			properties = append(properties, int(p.ID))
+		}
+		return
+	}
+	for _, tc := range []struct {
+		q          string
+		cities     []string
+		properties []int
+	}{
+		{"suraba", []string{"Surabaya 2"}, []int{2, 1}}, // not the hidden one, nor those of a rejected agent
+		{"jawa", []string{"Surabaya 2", "Malang 1"}, []int{3, 2, 1}},
+		{"%25%25", nil, nil},
+	} {
+		if cities, ids := ask(tc.q); !slices.Equal(cities, tc.cities) || !slices.Equal(ids, tc.properties) {
+			t.Errorf("%q: got %v %v, want %v %v", tc.q, cities, ids, tc.cities, tc.properties)
+		}
+	}
+	a.call("GET", "/api/property/suggest?q=a", "", nil, http.StatusUnprocessableEntity)
 }
 
 // Land has no building, floors or year, so zero must be accepted there.

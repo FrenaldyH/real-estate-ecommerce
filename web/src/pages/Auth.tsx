@@ -7,7 +7,7 @@ import { Form, Input, text } from '../ui'
 const Narrow = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="mx-auto max-w-md">
     <title>{`${title} | RumahKu`}</title>
-    <h1 className="mb-6 text-3xl">{title}</h1>
+    <h1 className="mb-6">{title}</h1>
     {children}
   </div>
 )
@@ -53,7 +53,7 @@ export function RegisterPage() {
   }
   return (
     <Narrow title="Daftar">
-      <p className="mb-6 rounded-lg border-l-4 border-sun bg-mist p-4">
+      <p className="mb-6 rounded-lg border-l-4 border-accent bg-soft p-4">
         Situs ini hanya contoh. <strong>Jangan isi NIK, nomor HP, atau password yang sungguhan.</strong>
       </p>
       <Form submit="Daftar" onSend={register}>

@@ -1,6 +1,21 @@
 import { createContext, useCallback, useContext, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from './api'
 
+// ── Icons and motion ────────────────────────────────────────
+
+/** A 24 by 24 line icon that takes the colour of the text around it. */
+export const Icon = ({ d, className = '' }: { d: string; className?: string }) => (
+  <svg viewBox="0 0 24 24" className={`icon ${className}`} aria-hidden="true">
+    <path d={d} />
+  </svg>
+)
+
+/** Plays one short animation, unless the visitor asked for less motion. */
+export function play(element: Element | null | undefined, frames: Keyframe[], duration = 240) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  element?.animate(frames, { duration, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
+}
+
 // ── Messages ────────────────────────────────────────────────
 
 const ToastContext = createContext<(message: string) => void>(() => {})
@@ -18,17 +33,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext value={show}>
       {children}
-      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex justify-center">
-        {message && <p className="rounded-lg bg-ink px-4 py-3 text-sm font-medium text-white shadow-lg">{message}</p>}
+      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-20 z-40 flex justify-center">
+        {message && <p className="rounded-lg bg-ink px-4 py-3 text-sm font-semibold text-surface">{message}</p>}
       </div>
     </ToastContext>
   )
 }
 
-export function Loading({ label = 'Memuat…' }: { label?: string }) {
+export function Loading() {
   return (
     <p role="status" className="py-16 text-center text-muted">
-      {label}
+      Memuat…
     </p>
   )
 }
@@ -46,10 +61,26 @@ export function Problem({ error, retry }: { error: ApiError; retry?: () => void 
   )
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+/** Previous and next page; hidden when there is only one. On phones the number sits above the buttons. */
+export const Pager = ({ page, pages, go }: { page: number; pages: number; go: (page: number) => void }) =>
+  pages > 1 && (
+    <nav aria-label="Halaman" className="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
+      <button className="btn btn-quiet" disabled={page <= 1} onClick={() => go(page - 1)}>
+        Sebelumnya
+      </button>
+      <span className="text-center max-sm:order-first max-sm:w-full">
+        Halaman {page} dari {pages}
+      </span>
+      <button className="btn btn-quiet" disabled={page >= pages} onClick={() => go(page + 1)}>
+        Berikutnya
+      </button>
+    </nav>
+  )
+
+export function Empty({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-[#a9b5af] px-6 py-14 text-center">
-      <p className="text-lg font-bold">{title}</p>
+    <div className="rounded-lg border border-dashed border-field px-6 py-14 text-center">
+      <div className="text-xl font-bold">{title}</div>
       {children && <div className="mx-auto mt-2 max-w-prose text-muted">{children}</div>}
     </div>
   )
@@ -104,8 +135,8 @@ export const Select = ({ label, hint, options, ...props }: FieldProps & Componen
 )
 
 export const Checkbox = ({ label, ...props }: { label: string } & ComponentProps<'input'>) => (
-  <label className="flex min-h-11 items-center gap-3 font-medium">
-    <input type="checkbox" className="size-5 accent-pine" {...props} />
+  <label className="flex min-h-11 items-center gap-3 font-semibold">
+    <input type="checkbox" className="size-5 accent-primary" {...props} />
     {label}
   </label>
 )
@@ -153,7 +184,7 @@ export function Form({
     <form className={className} onSubmit={send}>
       {children}
       {error && (
-        <p role="alert" className="col-span-full font-medium text-alert">
+        <p role="alert" className="col-span-full font-semibold text-error">
           {error}
         </p>
       )}
@@ -179,10 +210,10 @@ export function ConfirmButton({ question, action, children, className = 'btn btn
       <button type="button" className={className} onClick={() => dialog.current?.showModal()}>
         {children}
       </button>
-      <dialog ref={dialog} className="m-auto max-w-md rounded-xl p-6 text-left text-ink backdrop:bg-black/50">
+      <dialog ref={dialog} className="float m-auto max-w-md rounded-lg p-6 text-left backdrop:bg-black/50">
         <p className="text-lg font-bold">{question}</p>
         {error && (
-          <p role="alert" className="mt-3 text-alert">
+          <p role="alert" className="mt-3 text-error">
             {error}
           </p>
         )}

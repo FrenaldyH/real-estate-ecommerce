@@ -4,7 +4,7 @@ import { request, useApi, type Agent, type Listing, type Named, type Property } 
 import { label } from '../format'
 import { Photo, Price } from '../property'
 import { useSession } from '../session'
-import { Checkbox, ConfirmButton, Empty, Form, Input, Loading, Problem, Select, text, Textarea, useToast } from '../ui'
+import { Checkbox, ConfirmButton, Empty, Form, Input, Loading, Pager, Problem, Select, text, Textarea, useToast } from '../ui'
 
 export function MyListingsPage() {
   const { user } = useSession()
@@ -17,7 +17,7 @@ export function MyListingsPage() {
     <>
       <title>Properti saya | RumahKu</title>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl">Properti saya</h1>
+        <h1>Properti saya</h1>
         <Link to="/properti-saya/baru" className="btn">
           Tambah properti
         </Link>
@@ -60,17 +60,7 @@ export function MyListingsPage() {
           ))}
         </ul>
       )}
-      {pages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-4">
-          <button className="btn btn-quiet" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            Sebelumnya
-          </button>
-          Halaman {page} dari {pages}
-          <button className="btn btn-quiet" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            Berikutnya
-          </button>
-        </div>
-      )}
+      <Pager page={page} pages={pages} go={setPage} />
     </>
   )
 }
@@ -81,7 +71,7 @@ export function ListingNewPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <title>Tambah properti | RumahKu</title>
-      <h1 className="mb-6 text-3xl">Tambah properti</h1>
+      <h1 className="mb-6">Tambah properti</h1>
       <PropertyForm
         submit="Simpan, lalu tambah foto"
         onSave={async (body) => {
@@ -106,7 +96,7 @@ export function ListingEditPage() {
     <div className="mx-auto grid max-w-3xl gap-6">
       <title>{`Ubah ${p.title} | RumahKu`}</title>
       <div>
-        <h1 className="text-3xl">{p.title}</h1>
+        <h1>{p.title}</h1>
         <Link to={`/properti/${p.id}`} className="link">
           Lihat halamannya
         </Link>

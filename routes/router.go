@@ -129,6 +129,8 @@ func SetupRouter(db *gorm.DB, aiService service.AIService) *gin.Engine {
 	property := api.Group("/property")
 	{
 		property.GET("", propertyHandler.GetAll)
+		// The web app asks only after a pause in typing, so a person stays far below this limit.
+		property.GET("/suggest", middleware.RateLimit(120), propertyHandler.GetSuggestions)
 		property.GET("/:id", propertyHandler.GetByID)
 		property.GET("/:id/images", propertyHandler.GetImages)
 		property.GET("/:id/facility", propertyHandler.GetFacilities)

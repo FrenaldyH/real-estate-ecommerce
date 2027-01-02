@@ -39,9 +39,23 @@ type PropertyListResponse struct {
 	RentPeriod   string                     `json:"rent_period,omitempty"`
 	LandSize     int                        `json:"land_size"`
 	BuildingSize int                        `json:"building_size"`
+	Certificate  string                     `json:"certificate"`
+	IsNegotiable bool                       `json:"is_negotiable"`
 	IsFeatured   bool                       `json:"is_featured"`
 	PrimaryImage *PropertyImageResponse     `json:"primary_image,omitempty"`
 	Facilities   []PropertyFacilityResponse `json:"facilities,omitempty"`
+}
+
+// CitySuggestion is a city that matches the typed text, with its number of listings.
+type CitySuggestion struct {
+	City     string `json:"city"`
+	Province string `json:"province"`
+	Total    int64  `json:"total"`
+}
+
+type SuggestResponse struct {
+	Cities     []CitySuggestion       `json:"cities"`
+	Properties []PropertyListResponse `json:"properties"`
 }
 
 type PropertyDetailResponse struct {

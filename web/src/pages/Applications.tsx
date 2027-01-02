@@ -21,9 +21,9 @@ export function ApplicationsPage() {
     <>
       <title>Pengajuan agen | RumahKu</title>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl">Pengajuan agen</h1>
-        <label className="flex min-h-11 items-center gap-3 font-medium">
-          <input type="checkbox" className="size-5 accent-pine" checked={all} onChange={(e) => setAll(e.target.checked)} />
+        <h1>Pengajuan agen</h1>
+        <label className="flex min-h-11 items-center gap-3 font-semibold">
+          <input type="checkbox" className="size-5 accent-primary" checked={all} onChange={(e) => setAll(e.target.checked)} />
           Tampilkan yang sudah diputuskan
         </label>
       </div>
@@ -38,8 +38,8 @@ export function ApplicationsPage() {
           {shown.map((a) => (
             <li key={a.id} className="panel flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1 basis-72">
-                <h2 className="text-lg">
-                  {a.user.full_name} <span className="text-base font-medium text-muted">@{a.user.username}</span>
+                <h2 className="text-xl">
+                  {a.user.full_name} <span className="text-base font-semibold text-muted">@{a.user.username}</span>
                 </h2>
                 <p className="text-sm text-muted">
                   {label(a.status)} · diajukan {date(a.created_at)} · {a.user.phone_number} · SIUP4 {a.siup4 ?? 'tidak diisi'}
@@ -64,7 +64,7 @@ export function ApplicationsPage() {
       )}
 
       <section className="panel mt-10">
-        <h2 className="text-lg">Pengetahuan chatbot</h2>
+        <h2 className="text-xl">Pengetahuan chatbot</h2>
         <p className="mt-1 mb-4 text-muted">Diperbarui otomatis saat properti berubah. Bangun ulang kalau jawabannya tampak ketinggalan. Ini memakai kuota Gemini.</p>
         <button
           className="btn btn-quiet"
@@ -79,7 +79,7 @@ export function ApplicationsPage() {
           {reindex.busy ? 'Membangun ulang…' : 'Bangun ulang'}
         </button>
         {reindex.error && (
-          <p role="alert" className="mt-3 text-alert">
+          <p role="alert" className="mt-3 text-error">
             {reindex.error}
           </p>
         )}

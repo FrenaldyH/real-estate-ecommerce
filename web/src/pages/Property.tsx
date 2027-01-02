@@ -30,10 +30,10 @@ export function PropertyPage() {
       <Gallery photos={p.images ?? []} title={p.title} />
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_22rem]">
         <div>
-          <p className="font-semibold text-pine">
+          <p className="font-semibold text-link">
             {p.property_type.name} {label(p.listing_type).toLowerCase()}
           </p>
-          <h1 className="mt-1 text-3xl sm:text-4xl">{p.title}</h1>
+          <h1 className="mt-1">{p.title}</h1>
           <p className="mt-2 text-muted">
             {p.address}, {p.city}, {p.province}
           </p>
@@ -56,10 +56,10 @@ export function PropertyPage() {
 
         <aside className="order-first lg:order-none">
           <div className="panel lg:sticky lg:top-6">
-            {p.status !== 'available' && <p className="mb-3 rounded-lg bg-ink px-3 py-2 text-center font-bold text-white">{label(p.status)}</p>}
+            {p.status !== 'available' && <p className="mb-3 rounded-lg bg-photo-overlay px-3 py-2 text-center font-semibold text-on-photo-overlay">{label(p.status)}</p>}
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-2xl font-extrabold tracking-tight">
+                <p className="text-[26px] leading-tight font-bold">
                   {rupiah(p.price)}
                   <span className="text-base font-semibold text-muted">{p.listing_type === 'disewa' && rentUnit(p.rent_period)}</span>
                 </p>
@@ -93,11 +93,11 @@ function Gallery({ photos, title }: { photos: PhotoData[]; title: string }) {
   const current = photos[chosen] ?? photos[0]
   return (
     <div className="grid gap-3">
-      <Photo src={current?.image_url} alt={`Foto ${title}`} className="aspect-[4/3] max-h-[30rem] w-full rounded-xl sm:aspect-[16/7]" />
+      <Photo src={current?.image_url} alt={`Foto ${title}`} className="aspect-[4/3] max-h-[30rem] w-full rounded-lg sm:aspect-[16/7]" />
       {photos.length > 1 && (
         <div className="flex gap-3 overflow-x-auto p-1">
           {photos.map((photo, i) => (
-            <button key={photo.id} onClick={() => setChosen(i)} aria-label={`Tampilkan foto ${i + 1}`} aria-pressed={photo === current} className="shrink-0 cursor-pointer rounded-lg aria-pressed:ring-3 aria-pressed:ring-pine">
+            <button key={photo.id} onClick={() => setChosen(i)} aria-label={`Tampilkan foto ${i + 1}`} aria-pressed={photo === current} className="shrink-0 cursor-pointer rounded-lg aria-pressed:ring-3 aria-pressed:ring-link">
               <Photo src={photo.image_url} alt="" className="h-16 w-24 rounded-lg" />
             </button>
           ))}
@@ -154,7 +154,7 @@ function Reviews({ propertyId }: { propertyId: number }) {
           <div className="panel mt-6">
             {user ? (
               <>
-                <h3 className="mb-4 text-lg">{mine ? 'Ubah ulasanmu' : 'Tulis ulasan'}</h3>
+                <h3 className="mb-4 text-xl">{mine ? 'Ubah ulasanmu' : 'Tulis ulasan'}</h3>
                 <Form
                   key={mine?.id ?? 'new'}
                   onSend={save}
@@ -177,7 +177,7 @@ function Reviews({ propertyId }: { propertyId: number }) {
                     <legend className="mb-1.5 text-sm font-semibold">Bintang</legend>
                     <div className="flex flex-wrap gap-2">
                       {[1, 2, 3, 4, 5].map((n) => (
-                        <label key={n} className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg border border-[#a9b5af] font-bold has-checked:border-ink has-checked:bg-sun has-focus-visible:outline-2 has-focus-visible:outline-pine">
+                        <label key={n} className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg border border-field font-bold has-checked:bg-badge has-checked:text-on-badge has-focus-visible:outline-2 has-focus-visible:outline-link">
                           <input type="radio" name="rating" value={n} required defaultChecked={mine?.rating === n} className="sr-only" />
                           {n}
                         </label>
@@ -204,7 +204,7 @@ function Reviews({ propertyId }: { propertyId: number }) {
 
 const Stars = ({ n }: { n: number }) => (
   <span role="img" aria-label={`${n} dari 5 bintang`} className="tracking-widest">
-    <span aria-hidden="true" className="text-[#b97f00]">{'★'.repeat(n)}</span>
+    <span aria-hidden="true" className="text-star">{'★'.repeat(n)}</span>
     <span aria-hidden="true" className="text-line">{'★'.repeat(5 - n)}</span>
   </span>
 )
